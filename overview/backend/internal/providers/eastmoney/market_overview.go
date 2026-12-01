@@ -206,7 +206,7 @@ func (c *Client) fetchIndexQuotes(ctx context.Context, secids []string, definiti
 		}
 		tradeTime := time.Unix(int64(asFloat(raw["f124"])), 0)
 		items = append(items, foundation.MarketIndexSnapshot{
-			ID: definition.ID, SecID: definition.SecID, Code: asString(raw["f12"]), Name: firstString(asString(raw["f14"]), definition.Name),
+			ID: definition.ID, SecID: definition.SecID, Code: asString(raw["f12"]), Name: firstString(definition.Name, asString(raw["f14"])),
 			Region: definition.Region, Market: definition.Market, Currency: definition.Currency,
 			Price: asFloat(raw["f2"]), ChangePercent: asFloat(raw["f3"]), Change: asFloat(raw["f4"]), TradeTime: tradeTime,
 			Status: indexStatus(tradeTime, time.Now()), Meta: meta,

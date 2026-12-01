@@ -121,7 +121,7 @@ func (c *Client) MarketIndexes(ctx context.Context, scope string) ([]foundation.
 		tradeTime := parseTencentTradeTime(fieldAt(fields, 30))
 		change, changePercent := tencentChange(fields, strings.HasPrefix(definition.QuoteKey, "s_"))
 		items = append(items, foundation.MarketIndexSnapshot{
-			ID: definition.ID, SecID: definition.QuoteKey, Code: firstString(fieldAt(fields, 2), definition.Code), Name: firstString(fieldAt(fields, 1), definition.Name),
+			ID: definition.ID, SecID: definition.QuoteKey, Code: firstString(definition.Code, fieldAt(fields, 2)), Name: firstString(definition.Name, fieldAt(fields, 1)),
 			Region: definition.Region, Market: definition.Market, Currency: definition.Currency, Price: parseFloat(fieldAt(fields, 3)), Change: change, ChangePercent: changePercent,
 			TradeTime: tradeTime, Status: tencentMarketStatus(definition.Market, tradeTime, time.Now()), Meta: meta,
 		})

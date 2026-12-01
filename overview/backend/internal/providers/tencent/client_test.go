@@ -22,7 +22,7 @@ func TestClientParsesIndexSnapshotsAndSeries(t *testing.T) {
 	client := NewClient(WithQuoteBaseURL(upstream.URL), WithKLineBaseURL(upstream.URL), WithHTTPClient(upstream.Client()))
 
 	indexes, meta, err := client.MarketIndexes(context.Background(), "global")
-	if err != nil || len(indexes) != 2 || indexes[0].ID != "aEqual" || indexes[0].Price != 3934.09 || indexes[1].ID != "hsi" || indexes[1].ChangePercent != -1.10 || meta.Source != "tencent:index" {
+	if err != nil || len(indexes) != 2 || indexes[0].ID != "aEqual" || indexes[0].Name != "全A等权" || indexes[0].Price != 3934.09 || indexes[1].ID != "hsi" || indexes[1].ChangePercent != -1.10 || meta.Source != "tencent:index" {
 		t.Fatalf("indexes=%+v meta=%+v err=%v", indexes, meta, err)
 	}
 	series, err := client.MarketIndexSeries(context.Background(), "aEqual", "day", 2)
