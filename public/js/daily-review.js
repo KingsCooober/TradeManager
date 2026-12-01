@@ -1155,12 +1155,12 @@ function renderValuationThermo() {
   loadValMarketTrendChart(color);
 }
 
-// 温度计右侧迷你历史折线（画沪深300 PE 百分位，近 365 行；无历史时占位提示）
+// 温度计右侧迷你历史折线（画沪深300 PE 百分位，全量 2600 行 ≈ 2016 年起；无历史时占位提示）
 function loadValMarketTrendChart(currentColor) {
   var el = document.getElementById('valThermoChart');
   if (!el) return;
   loadValEcharts().then(function (echarts) {
-    return authFetch('/api/market/valuation/history?code=SH000300&days=365', { method: 'GET' })
+    return authFetch('/api/market/valuation/history?code=SH000300&days=2600', { method: 'GET' })
       .then(function (r) { return r.ok ? r.json() : { data: [] }; })
       .then(function (hist) {
         if (!el) return;
@@ -1312,7 +1312,7 @@ function openValuationModal(code) {
   document.getElementById('valModalHint').textContent = '历史序列自 2026-12-01 起积累（蛋卷仅提供当下快照）；数据不足时以占位提示显示。';
 
   loadValEcharts().then(function (echarts) {
-    return authFetch('/api/market/valuation/history?code=' + encodeURIComponent(code) + '&days=730', { method: 'GET' })
+    return authFetch('/api/market/valuation/history?code=' + encodeURIComponent(code) + '&days=2600', { method: 'GET' })
       .then(function (r) { return r.ok ? r.json() : { data: [] }; })
       .then(function (hist) {
         var rows = (hist.data || []).map(function (row) {
