@@ -3645,35 +3645,12 @@ function buildDRKlineReadoutHTML(idx, i) {
   var up  = (pct != null) ? (pct >= 0) : (close >= open);
   var c   = up ? DR_UP_COLOR : DR_DOWN_COLOR;
 
-  var vol = Math.round(((data.volumes || [])[i]) || 0);
-
   var h = '<span class="dr-ro-date">' + (data.dates[i] || '') + '</span>';
   h += '<span class="dr-ro-item">开 <b>' + fmt(open) + '</b></span>';
   h += '<span class="dr-ro-item">高 <b>' + fmt(high) + '</b></span>';
   h += '<span class="dr-ro-item">低 <b>' + fmt(low) + '</b></span>';
   h += '<span class="dr-ro-item" style="color:' + c + ';">收 <b>' + fmt(close) + '</b> ' + (pct == null ? '' : sign(pct) + fmt(pct) + '%') + '</span>';
-  h += '<span class="dr-ro-item">量 <b>' + (vol > 0 ? vol.toLocaleString('zh-CN') + '手' : '—') + '</b></span>';
 
-  // MA / DIF / DEA / MACD —— 跟随图例开关：只显示当前可见的指标
-  var vis = {};
-  var chartInst = drKlineCharts[idx];
-  if (chartInst && typeof chartInst.getOption === 'function') {
-    try {
-      var opt = chartInst.getOption();
-      if (opt && opt.legend && opt.legend[0] && opt.legend[0].selected) vis = opt.legend[0].selected;
-    } catch (e) { /* 图例态拿不到就全部显示 */ }
-  }
-  var rows = [];
-  if (vis['MA5']  !== false) rows.push(['MA5',  (data.ma5  || [])[i], DR_MA5_COLOR]);
-  if (vis['MA10'] !== false) rows.push(['MA10', (data.ma10 || [])[i], DR_MA10_COLOR]);
-  if (vis['MA20'] !== false) rows.push(['MA20', (data.ma20 || [])[i], DR_MA20_COLOR]);
-  if (vis['DIF']  !== false) rows.push(['DIF',  (data.macd && data.macd.dif  || [])[i], '#ffa726']);
-  if (vis['DEA']  !== false) rows.push(['DEA',  (data.macd && data.macd.dea  || [])[i], '#29b6f6']);
-  if (vis['MACD'] !== false) rows.push(['MACD', (data.macd && data.macd.macd || [])[i], null]);
-  for (var r = 0; r < rows.length; r++) {
-    var st = rows[r][2] ? 'color:' + rows[r][2] + ';' : '';
-    h += '<span class="dr-ro-item" style="' + st + '">' + rows[r][0] + ' <b>' + fmt(rows[r][1]) + '</b></span>';
-  }
   return h;
 }
 
