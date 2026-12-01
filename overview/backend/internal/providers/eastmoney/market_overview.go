@@ -38,6 +38,7 @@ var marketIndexCatalog = []marketIndexDefinition{
 	{ID: "csi300", SecID: "1.000300", Name: "沪深300", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "sse50", SecID: "1.000016", Name: "上证50", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "csi1000", SecID: "1.000852", Name: "中证1000", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
+	{ID: "aEqual", SecID: "47.800008", Name: "全A等权", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "star50", SecID: "1.000688", Name: "科创50", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "hsi", SecID: "100.HSI", Name: "恒生指数", Region: "中国香港", Market: "HK", Currency: "HKD", Core: true},
 	{ID: "nikkei", SecID: "100.N225", Name: "日经225", Region: "亚太", Market: "JP", Currency: "JPY", Core: true},
