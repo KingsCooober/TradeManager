@@ -87,9 +87,10 @@ function normalizeItem(it) {
 // 当日 PE 从中证官网拿；PE 百分位用库里 valuation_history 的该指数 PE 序列现算（与回填同口径）。
 
 const CSINDEX_PERF_URL = 'https://www.csindex.com.cn/csindex-home/perf/index-perf';
-const EXTRA_INDICES = [
-  { code: 'SH000680', name: '科创综指', csCode: '000680' }
-];
+// 2026-12-01：科创综指 SH000680 曾接入，但中证官网该指数 peg 数据不自洽
+// （10 月末两次盈利口径跳变 58→47→35，且绝对值 38.87 远低于科创50 的 64.37），已撤销。
+// 如未来官网修正或找到可信源，可在此追加 { code, name, csCode }。
+const EXTRA_INDICES = [];
 
 // 从 valuation_history 重建某指数的 PE 序列（升序日期），返回 {dates, values}
 function loadIndexPESeries(code) {
