@@ -3642,6 +3642,7 @@ function buildDRKlineReadoutHTML(idx, i) {
 
   var prevClose = (i > 0 && data.ohlc[i - 1]) ? data.ohlc[i - 1][1] : null;
   var pct = prevClose ? (close - prevClose) / prevClose * 100 : null;
+  var amp = prevClose ? (high - low) / prevClose * 100 : null;
   var up  = (pct != null) ? (pct >= 0) : (close >= open);
   var c   = up ? DR_UP_COLOR : DR_DOWN_COLOR;
 
@@ -3650,6 +3651,7 @@ function buildDRKlineReadoutHTML(idx, i) {
   h += '<span class="dr-ro-item">高 <b>' + fmt(high) + '</b></span>';
   h += '<span class="dr-ro-item">低 <b>' + fmt(low) + '</b></span>';
   h += '<span class="dr-ro-item" style="color:' + c + ';">收 <b>' + fmt(close) + '</b> ' + (pct == null ? '' : sign(pct) + fmt(pct) + '%') + '</span>';
+  h += '<span class="dr-ro-item">振幅 <b>' + (amp == null ? '—' : fmt(amp) + '%') + '</b></span>';
 
   return h;
 }
