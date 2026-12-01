@@ -272,7 +272,7 @@
 
       <!-- 工具栏 + 统计 -->
       <div class="trade-toolbar">
-        <h2 class="trade-title">📋 交易记录</h2>
+        <h2 class="trade-title" onclick="toggleTradeTableCollapse()" title="点击折叠/展开交易表格" style="cursor:pointer;user-select:none;">📋 交易记录 <span id="tradeCollapseArrow" style="display:inline-block;font-size:12px;color:var(--text-secondary);transition:transform .15s ease;">▾</span></h2>
         <div class="toolbar-stats">
           <span class="toolbar-stat">总交易: <b id="s_total">0</b></span>
           <span class="toolbar-stat">盈: <b id="s_wins" style="color:var(--color-red)">0</b></span>
@@ -761,7 +761,7 @@
 <script src="js/store.js?v=2"></script>
 <script src="js/storage.js?v=10"></script>
 <script src="js/calculator.js?v=10"></script>
-<script src="js/table.js?v=23"></script>
+<script src="js/table.js?v=24"></script>
 <script src="js/charts.js?v=7"></script>
 <script src="js/main.js?v=22"></script>
 <script src="js/custom-select.js?v=3"></script>
