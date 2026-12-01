@@ -1149,7 +1149,7 @@ function RadarTab({ config, onOpenMarketIndexes }: { config: BackendConfig | nul
 								</div>
 							) : market?.have_indexes && (
 								<div>
-									<span>上证指数</span>
+									<span>全A等权</span>
 									<b className={market.index_change_pct >= 0 ? 'up' : 'down'}>
 										{market.index_change_pct >= 0 ? '+' : ''}{market.index_change_pct.toFixed(2)}%
 									</b>

@@ -20,7 +20,7 @@ var sinaIndexSymbols = map[string]struct {
 	symbol string
 	name   string
 }{
-	"sse":          {"sh000001", "上证指数"},
+	"aEqual":       {"sh000001", "全A等权"},
 	"sse_a":        {"sh000003", "上证A股指数"},
 	"szse":         {"sz399001", "深证成指"},
 	"szse_a":       {"sz399107", "深证A股指数"},

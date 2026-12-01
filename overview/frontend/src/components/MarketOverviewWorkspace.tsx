@@ -117,7 +117,7 @@ export function MarketOverviewWorkspace({ config, refreshKey, onAskAI }: Props) 
 	const [moduleMeta, setModuleMeta] = useState<SourceMeta | null>(null);
 	const [lastUpdated, setLastUpdated] = useState('');
 	const [indexes, setIndexes] = useState<MarketIndexSnapshot[]>([]);
-	const [selectedIndexID, setSelectedIndexID] = useState('sse');
+	const [selectedIndexID, setSelectedIndexID] = useState('aEqual');
 	const [indexSeries, setIndexSeries] = useState<MarketIndexSeries | null>(null);
 	const [seriesLoading, setSeriesLoading] = useState(false);
 	const [industries, setIndustries] = useState<MarketIndustryMomentum[]>([]);

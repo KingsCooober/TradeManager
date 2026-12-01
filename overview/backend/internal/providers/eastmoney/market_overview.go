@@ -32,7 +32,7 @@ type marketIndexDefinition struct {
 //	所以亚太（日经/韩国/台湾/新加坡/印度/澳洲）、美洲（美/加/巴西）、欧洲（英/德/法）全部标 Core。
 //	secid 全部实测过 ulist.np 快照与 stock/kline 日线两条链路（2026-11）。
 var marketIndexCatalog = []marketIndexDefinition{
-	{ID: "sse", SecID: "1.000001", Name: "上证指数", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
+	{ID: "aEqual", SecID: "47.800008", Name: "全A等权", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "szse", SecID: "0.399001", Name: "深证成指", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "chinext", SecID: "0.399006", Name: "创业板指", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "csi300", SecID: "1.000300", Name: "沪深300", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
@@ -1171,7 +1171,7 @@ func standardListParams(limit int) url.Values {
 func findMarketIndex(id string) (marketIndexDefinition, bool) {
 	normalized := strings.ToLower(strings.TrimSpace(id))
 	for _, item := range marketIndexCatalog {
-		if item.ID == normalized {
+		if strings.EqualFold(item.ID, normalized) {
 			return item, true
 		}
 	}
