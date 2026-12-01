@@ -637,6 +637,7 @@ function renderDRIndicesMAStatus() {
     // 单个指数的均线状态/MACD状态/价格 vs 5日线/走势判断等指标已在此处隐藏，
     // 用户从 K线本身的形态 + 走势判断，K线图已包含 MA/成交额/MACD 等参考。
     html += '<div class="dr-field dr-field-wide dr-kline-wrap" data-index="' + i + '">';
+    html += '<div class="dr-kline-readout" id="drKlineReadout' + i + '"></div>';
     html += '<div class="dr-kline-container" id="drKline' + i + '"></div>';
     html += '</div>';
 
@@ -3190,8 +3191,17 @@ function loadEcharts() {
   return echartsLoadPromise;
 }
 
+// A 股配色常量（模块级）：涨=红 跌=绿；drawDRKlineChart 内有同名局部副本
+var DR_UP_COLOR    = '#ef476f';
+var DR_DOWN_COLOR  = '#2d9f7f';
+var DR_MA5_COLOR   = '#ffa726';
+var DR_MA10_COLOR  = '#29b6f6';
+var DR_MA20_COLOR  = '#ab47bc';
+
 // 存储已初始化的 ECharts 实例（key: index 序号 → echarts instance）
 var drKlineCharts = {};
+// 每张图的数据引用（供固定 readout 面板按索引取值）
+var drKlineData = {};
 
 // ==================== K 线显示窗口配置 ====================
 // 需求：指数 K 线图固定展示 90 根 K 线，且窗口长度不可缩放（滚轮缩放已禁用），
@@ -3273,6 +3283,76 @@ function renderDRKlineChart(idx, key) {
 }
 
 // 实际绘制 K线图
+// ==================== K 线固定数据面板（替代悬浮 tooltip） ====================
+// 需求：hover 弹窗会遮挡 K 线 → 改为图表上方固定 readout 栏，
+//       hover 时实时刷新，离开后回退显示最新交易日。永不遮挡走势。
+function buildDRKlineReadoutHTML(idx, i) {
+  var data = drKlineData[idx];
+  if (!data || i == null || i < 0) return '';
+  var o = (data.ohlc || [])[i];
+  if (!o) return '';
+
+  var open = o[0], close = o[1], low = o[2], high = o[3];
+  if (open == null || close == null) return '';
+
+  function fmt(v, dec) {
+    if (v == null || isNaN(v)) return '—';
+    return Number(v).toFixed(dec == null ? 2 : dec);
+  }
+  function sign(v) { return (v != null && v > 0) ? '+' : ''; }
+
+  var prevClose = (i > 0 && data.ohlc[i - 1]) ? data.ohlc[i - 1][1] : null;
+  var pct = prevClose ? (close - prevClose) / prevClose * 100 : null;
+  var chg = prevClose ? close - prevClose : null;
+  var amp = prevClose ? (high - low) / prevClose * 100 : null;
+  var up  = (pct != null) ? (pct >= 0) : (close >= open);
+  var c   = up ? DR_UP_COLOR : DR_DOWN_COLOR;
+
+  var vol = Math.round(((data.volumes || [])[i]) || 0);
+
+  var h = '<span class="dr-ro-date">' + (data.dates[i] || '') + '</span>';
+  h += '<span class="dr-ro-item">开 <b>' + fmt(open) + '</b></span>';
+  h += '<span class="dr-ro-item">高 <b>' + fmt(high) + '</b></span>';
+  h += '<span class="dr-ro-item" style="color:' + c + ';">收 <b>' + fmt(close) + '</b></span>';
+  h += '<span class="dr-ro-item">低 <b>' + fmt(low) + '</b></span>';
+  h += '<span class="dr-ro-item" style="color:' + c + ';">' + (pct == null ? '—' : sign(chg) + fmt(chg) + ' (' + sign(pct) + fmt(pct) + '%)') + '</span>';
+  h += '<span class="dr-ro-item">振幅 <b>' + (amp == null ? '—' : fmt(amp) + '%') + '</b></span>';
+  h += '<span class="dr-ro-item">量 <b>' + (vol > 0 ? vol.toLocaleString('zh-CN') + '手' : '—') + '</b></span>';
+
+  // MA / DIF / DEA / MACD —— 跟随图例开关：只显示当前可见的指标
+  var vis = {};
+  var chartInst = drKlineCharts[idx];
+  if (chartInst && typeof chartInst.getOption === 'function') {
+    try {
+      var opt = chartInst.getOption();
+      if (opt && opt.legend && opt.legend[0] && opt.legend[0].selected) vis = opt.legend[0].selected;
+    } catch (e) { /* 图例态拿不到就全部显示 */ }
+  }
+  var rows = [];
+  if (vis['MA5']  !== false) rows.push(['MA5',  (data.ma5  || [])[i], DR_MA5_COLOR]);
+  if (vis['MA10'] !== false) rows.push(['MA10', (data.ma10 || [])[i], DR_MA10_COLOR]);
+  if (vis['MA20'] !== false) rows.push(['MA20', (data.ma20 || [])[i], DR_MA20_COLOR]);
+  if (vis['DIF']  !== false) rows.push(['DIF',  (data.macd && data.macd.dif  || [])[i], '#ffa726']);
+  if (vis['DEA']  !== false) rows.push(['DEA',  (data.macd && data.macd.dea  || [])[i], '#29b6f6']);
+  if (vis['MACD'] !== false) rows.push(['MACD', (data.macd && data.macd.macd || [])[i], null]);
+  for (var r = 0; r < rows.length; r++) {
+    var st = rows[r][2] ? 'color:' + rows[r][2] + ';' : '';
+    h += '<span class="dr-ro-item" style="' + st + '">' + rows[r][0] + ' <b>' + fmt(rows[r][1]) + '</b></span>';
+  }
+  return h;
+}
+
+// 渲染 readout：i 为 null 时回退最新交易日
+function updateDRKlineReadout(idx, i) {
+  var el = document.getElementById('drKlineReadout' + idx);
+  if (!el) return;
+  var data = drKlineData[idx];
+  if (!data) return;
+  if (i == null || i < 0) i = (data.dates || []).length - 1;
+  var html = buildDRKlineReadoutHTML(idx, i);
+  el.innerHTML = html || '<span class="dr-ro-date">—</span>';
+}
+
 function drawDRKlineChart(echarts, idx, key, data) {
   var container = document.getElementById('drKline' + idx);
   if (!container) return;
@@ -3308,98 +3388,8 @@ function drawDRKlineChart(echarts, idx, key, data) {
       top: 0,
       textStyle: { fontSize: 11, color: '#5c5c70' }
     },
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'cross' },
-      backgroundColor: 'rgba(26, 26, 46, 0.95)',
-      borderColor: '#4361ee',
-      textStyle: { color: '#fff', fontSize: 12 },
-      // 自定义内容：默认 K 线 tooltip 只有开/收/低/高，这里补上「涨跌额 / 涨跌幅 / 振幅 / 成交额」
-      // 涨跌幅 = (收 - 昨收) / 昨收 × 100%；振幅 = (最高 - 最低) / 昨收 × 100%
-      // （昨收 = 前一根 K 线的收盘价，A 股标准的涨跌幅/振幅口径）
-      formatter: function(params) {
-        if (!params || !params.length) return '';
-        var i = params[0].dataIndex;
-        var o = (data.ohlc || [])[i];
-        if (!o) return '';
-        var open = o[0], close = o[1], low = o[2], high = o[3];
-        if (open == null || close == null) return '';
+    tooltip: { show: false },   // 悬浮窗会遮挡 K 线，改为上方固定 readout 栏（见 buildDRKlineReadoutHTML）
 
-        // 数值格式化（null / 缺失 → 破折号）
-        function fmt(v, dec) {
-          if (v == null || isNaN(v)) return '—';
-          return Number(v).toFixed(dec == null ? 2 : dec);
-        }
-        function sign(v) { return (v != null && v > 0) ? '+' : ''; }
-
-        var prevClose = (i > 0 && data.ohlc[i - 1]) ? data.ohlc[i - 1][1] : null;
-        var pct = prevClose ? (close - prevClose) / prevClose * 100 : null;
-        var chg = prevClose ? close - prevClose : null;
-        var amp = prevClose ? (high - low) / prevClose * 100 : null;
-        var up  = (pct != null) ? (pct >= 0) : (close >= open);
-        var c   = up ? UP_COLOR : DOWN_COLOR;
-
-        var LBL = 'color:#94a3b8;padding-right:8px;';
-        var VAL = 'text-align:right;font-variant-numeric:tabular-nums;';
-        var GAP = 'padding:0 6px 0 14px;';
-
-        var h = '<div style="font-size:12px;line-height:1.75;">';
-        h += '<div style="font-weight:700;margin-bottom:4px;">' + (data.dates[i] || '') + '</div>';
-        h += '<table style="border-collapse:collapse;font-size:12px;">';
-        h += '<tr><td style="' + LBL + '">开盘</td><td style="' + VAL + '">' + fmt(open) + '</td>' +
-             '<td style="' + LBL + GAP + '">最高</td><td style="' + VAL + '">' + fmt(high) + '</td></tr>';
-        h += '<tr><td style="' + LBL + '">收盘</td><td style="' + VAL + 'color:' + c + ';font-weight:700;">' + fmt(close) + '</td>' +
-             '<td style="' + LBL + GAP + '">最低</td><td style="' + VAL + '">' + fmt(low) + '</td></tr>';
-        h += '</table>';
-
-        // 涨跌 / 涨幅 / 振幅 / 成交额
-        h += '<div style="margin-top:5px;padding-top:5px;border-top:1px solid rgba(255,255,255,0.15);">';
-        h += '<table style="border-collapse:collapse;font-size:12px;">';
-        h += '<tr><td style="' + LBL + '">涨跌</td><td style="' + VAL + 'color:' + c + ';">' +
-             (pct == null ? '—' : sign(chg) + fmt(chg)) + '</td>' +
-             '<td style="' + LBL + GAP + '">涨幅</td><td style="' + VAL + 'color:' + c + ';font-weight:700;">' +
-             (pct == null ? '—' : sign(pct) + fmt(pct) + '%') + '</td></tr>';
-        h += '<tr><td style="' + LBL + '">振幅</td><td style="' + VAL + '">' +
-             (amp == null ? '—' : fmt(amp) + '%') + '</td>' +
-             '<td style="' + LBL + GAP + '">成交量</td><td style="' + VAL + '">' +
-             (function () {
-               // ★ 后端 volumes 已是「手」（实际手数），不再 /10000 转亿手
-               //   （旧代码把它当成交额除以 1e4 显示成"亿"，口径本来就是错的）
-               var v = Math.round(((data.volumes || [])[i]) || 0);
-               return v > 0 ? v.toLocaleString('zh-CN') + ' 手' : '—';
-             })() + '</td></tr>';
-        h += '</table></div>';
-
-        // MA / DIF / DEA / MACD —— 跟随图例开关：只显示当前可见的指标
-        var vis = {};
-        params.forEach(function(p) { vis[p.seriesName] = true; });
-        var rows = [];
-        if (vis['MA5'])  rows.push(['MA5',  (data.ma5  || [])[i], MA5_COLOR]);
-        if (vis['MA10']) rows.push(['MA10', (data.ma10 || [])[i], MA10_COLOR]);
-        if (vis['MA20']) rows.push(['MA20', (data.ma20 || [])[i], MA20_COLOR]);
-        if (vis['DIF'])  rows.push(['DIF',  (data.macd && data.macd.dif  || [])[i], '#ffa726']);
-        if (vis['DEA'])  rows.push(['DEA',  (data.macd && data.macd.dea  || [])[i], '#29b6f6']);
-        if (vis['MACD']) rows.push(['MACD', (data.macd && data.macd.macd || [])[i], null]);
-        if (rows.length) {
-          h += '<div style="margin-top:5px;padding-top:5px;border-top:1px solid rgba(255,255,255,0.15);">';
-          h += '<table style="border-collapse:collapse;font-size:12px;">';
-          for (var r = 0; r < rows.length; r += 2) {
-            h += '<tr>';
-            for (var q = 0; q < 2; q++) {
-              var it = rows[r + q];
-              if (!it) continue;
-              var st = it[2] ? 'color:' + it[2] + ';' : LBL;
-              h += '<td style="' + st + (q === 1 ? 'padding-left:14px;' : '') + '">' + it[0] + '</td>' +
-                   '<td style="' + VAL + '">' + fmt(it[1]) + '</td>';
-            }
-            h += '</tr>';
-          }
-          h += '</table></div>';
-        }
-        h += '</div>';
-        return h;
-      }
-    },
     axisPointer: {
       link: [{ xAxisIndex: 'all' }],
       label: { backgroundColor: '#4361ee' }
@@ -3471,6 +3461,18 @@ function drawDRKlineChart(echarts, idx, key, data) {
       }
     ]
   });
+
+  // 固定数据面板：保存数据引用 + 监听十字线移动 + 图例联动后刷新可见指标
+  drKlineData[idx] = data;
+  chart.on('updateAxisPointer', function(ev) {
+    var info = ev && ev.axesInfo && ev.axesInfo.length ? ev.axesInfo[0] : null;
+    var i = info ? info.value : null;
+    // category 轴 value 是索引；越界/未 hover 时回退最新交易日
+    updateDRKlineReadout(idx, (typeof i === 'number' && i >= 0 && i < data.dates.length) ? Math.round(i) : null);
+  });
+  chart.getZr().on('mouseout', function() { updateDRKlineReadout(idx, null); });
+  chart.on('legendselectchanged', function() { updateDRKlineReadout(idx, null); });
+  updateDRKlineReadout(idx, null);   // 初始显示最新交易日
 
   // 4 图图例联动：绑定同步事件，并套用已有的全局开关状态
   setupDRKlineLegendSync(chart, idx);

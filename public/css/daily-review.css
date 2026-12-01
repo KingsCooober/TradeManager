@@ -1321,6 +1321,29 @@
 .dr-pos-tag-min { background: rgba(239, 71, 111, 0.14); color: var(--color-red); }
 .dr-pos-tag-empty { background: rgba(239, 71, 111, 0.22); color: var(--color-red); font-weight: 600; }
 
+/* K线固定数据面板（替代悬浮 tooltip，永不遮挡走势） */
+.dr-kline-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  min-height: 24px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.dr-kline-readout .dr-ro-date { font-weight: 700; color: var(--text-primary); margin-right: 4px; }
+.dr-kline-readout .dr-ro-item b { font-weight: 600; color: var(--text-primary); }
+.dr-kline-readout .dr-ro-item { color: var(--text-secondary); }
+
 /* K线图区域（默认全部展开） */
 .dr-kline-wrap {
   margin-top: 8px;
