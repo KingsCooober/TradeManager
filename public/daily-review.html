@@ -6,7 +6,7 @@
 <meta name="description" content="每日复盘 - 交易管理工具，记录每日交易纪律、大盘走势、仓位策略、心态评分与每日总结">
 <title>每日复盘 - Trade Manager</title>
 <link rel="stylesheet" href="css/main.css?v=23">
-<link rel="stylesheet" href="css/daily-review.css?v=20261201d">
+<link rel="stylesheet" href="css/daily-review.css?v=20261201e">
 </head>
 <body>
 
@@ -108,15 +108,54 @@
           </div>
         </div>
 
-        <!-- 子模块 B: 估值温度（蛋卷指数估值：PE 百分位温度条，数据 /api/market/valuation） -->
-        <div class="dr-subsection dr-subsection--spaced">
-          <div class="dr-subsection-title">🌡️ 估值温度（核心指数 PE 百分位 · 基于上市以来）</div>
-          <div class="dr-subsection-body">
-            <div class="dr-valuation-thermo" id="drValuationThermo">
-              <div class="dr-valuation-loading">估值数据加载中…</div>
+        <!-- 子模块 B: 估值温度（蛋卷 63 指数 PE/PB 百分位；可折叠；详情弹窗看历史走势） -->
+        <details class="dr-section dr-section--collapsible dr-subsection-val" id="drValuationSection">
+          <summary class="dr-section-header dr-section-header--clickable dr-subsection-val-header">
+            <h3>🌡️ 估值温度</h3>
+            <div class="dr-section-header-right">
+              <span class="dr-section-hint" id="drValuationHint">63 指数 PE/PB 百分位（蛋卷 · 基于上市以来）</span>
+            </div>
+          </summary>
+          <div class="dr-section-body">
+            <!-- 全市场温度计（中位百分位 + 沪深300 温度走势迷你图） -->
+            <div class="val-thermo-card">
+              <div class="val-thermo-left">
+                <div class="val-thermo-title">全市场温度（中位 PE 百分位）</div>
+                <div class="val-thermo-big" id="valMarketTemp">--</div>
+                <div class="val-thermo-sub" id="valMarketTempLabel">加载中…</div>
+              </div>
+              <div class="val-thermo-right" id="valThermoChart"></div>
+            </div>
+            <!-- 主表：63 指数（分类筛选 + 排序 + 迷你温度条 + 点击行看历史） -->
+            <div class="val-toolbar">
+              <div class="val-filter-group" id="valFilterGroup">
+                <button type="button" class="val-filter-btn active" data-cat="all">全部</button>
+                <button type="button" class="val-filter-btn" data-cat="broad">宽基</button>
+                <button type="button" class="val-filter-btn" data-cat="industry">行业/主题</button>
+                <button type="button" class="val-filter-btn" data-cat="dividend">红利/价值</button>
+                <button type="button" class="val-filter-btn" data-cat="overseas">海外/港股</button>
+              </div>
+              <div class="val-toolbar-right">
+                <label class="val-sort-label">排序
+                  <select id="valSortSel" onchange="renderValuationTable()">
+                    <option value="pePct" selected>PE 百分位（低→高）</option>
+                    <option value="pePctDesc">PE 百分位（高→低）</option>
+                    <option value="pbPct">PB 百分位（低→高）</option>
+                    <option value="name">名称</option>
+                  </select>
+                </label>
+                <span class="val-updated" id="valUpdatedAt"></span>
+                <button type="button" class="btn btn-sm btn-ghost" onclick="loadValuation(true)" title="绕过服务器 2 小时缓存强制刷新">🔄</button>
+              </div>
+            </div>
+            <div id="valTableWrap">
+              <div class="val-loading">估值数据加载中…（数据源：蛋卷基金指数估值，每日更新）</div>
+            </div>
+            <div class="val-footnote">
+              点击任意指数行查看 PE/PB 百分位历史走势（序列自 2026-12-01 起积累）。
             </div>
           </div>
-        </div>
+        </details>
 
         <!-- 子模块 C: 历史趋势 -->
         <div class="dr-subsection dr-subsection--spaced">
@@ -311,12 +350,24 @@
 </div>
 
 <script src="js/utils.js?v=12"></script>
-<script src="js/header.js?v=23"></script>
+<script src="js/header.js?v=24"></script>
 <script src="js/ui.js?v=4"></script>
 <script src="js/database.js?v=5"></script>
 <script src="js/sync.js?v=12"></script>
 <script src="js/custom-select.js?v=3"></script>
-<script src="js/daily-review.js?v=20261201f"></script>
+<script src="js/daily-review.js?v=20261201h"></script>
+<!-- 估值详情弹窗（openValuationModal/closeValuationModal 由 daily-review.js 提供） -->
+<div class="val-modal-mask" id="valModalMask" onclick="if(event.target===this) closeValuationModal()">
+  <div class="val-modal">
+    <div class="val-modal-header">
+      <div class="val-modal-title" id="valModalTitle">指数估值</div>
+      <button type="button" class="val-modal-close" onclick="closeValuationModal()" aria-label="关闭">✕</button>
+    </div>
+    <div class="val-modal-meta" id="valModalMeta"></div>
+    <div class="val-modal-chart" id="valModalChart"></div>
+    <div class="val-modal-hint" id="valModalHint"></div>
+  </div>
+</div>
 <script>
 renderAppHeader('daily');
 </script>
