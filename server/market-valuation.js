@@ -143,7 +143,11 @@ function getValuationHistory(days) {
         if (err) return reject(err);
         const out = (rows || []).reverse().map(function (r) {
           let items = [];
-          try { items = JSON.parse(r.payload); } catch (e) { /* 跳过坏行 */ }
+          try {
+            const parsed = JSON.parse(r.payload);
+            // 兼容两种形状：蛋卷快照行 payload = items 数组；回填行 payload = {date, items:[...]} 包装对象
+            items = Array.isArray(parsed) ? parsed : (Array.isArray(parsed && parsed.items) ? parsed.items : []);
+          } catch (e) { /* 跳过坏行 */ }
           return { date: r.date, itemCount: r.item_count, items: items };
         });
         resolve(out);
