@@ -1606,12 +1606,11 @@ function drawDRLDDChart(echarts, data) {
   var prevZt = prevIdx >= 0 ? (data[prevIdx].zt_count || 0) : null;
   var prevDate = prevIdx >= 0 ? dates[prevIdx] : '';
 
-  // 柱图 Y 轴：上限 = 堆叠总和最大值 × 1.05；下限 = 堆叠总和最小值 × 0.95（clamp ≥0）
+  // 柱图 Y 轴：上限 = 堆叠总和最大值 × 1.05；下限固定 0（家数不可能为负）
   var _stackSums = ztArr.map(function(z, i) { return (z || 0) + (dtArr[i] || 0); });
   var maxStack = _stackSums.length ? Math.max.apply(null, _stackSums) : 0;
-  var minStack = _stackSums.length ? Math.min.apply(null, _stackSums) : 0;
   var yMax = Math.max(20, Math.ceil(maxStack * 1.05));
-  var yMin = Math.max(0, Math.floor(minStack * 0.95));
+  var yMin = 0;
   var chart = echarts.init(el);
   chart.setOption({
     backgroundColor: 'transparent',
@@ -1764,12 +1763,11 @@ function drawDRUpDownChart(echarts, data) {
   var prevUp = prevIdx >= 0 ? (data[prevIdx].up_count || 0) : null;
   var prevDate = prevIdx >= 0 ? dates[prevIdx] : '';
 
-  // 柱图 Y 轴上限：每个位置堆叠总和的最大值 × 1.05（5% 余量）
+  // 柱图 Y 轴：固定从 0 开始（家数不可能为负，非 0 起点会造成视觉误导）
   var _stackSums2 = upArr.map(function(u, i) { return (u || 0) + (downArr[i] || 0); });
   var maxStack = _stackSums2.length ? Math.max.apply(null, _stackSums2) : 0;
-  var minStack = _stackSums2.length ? Math.min.apply(null, _stackSums2) : 0;
   var yMax = Math.max(100, Math.ceil(maxStack * 1.05));
-  var yMin = Math.max(0, Math.floor(minStack * 0.95));
+  var yMin = 0;
   var chart = echarts.init(el);
   chart.setOption({
     backgroundColor: 'transparent',
