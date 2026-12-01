@@ -82,6 +82,93 @@ function normalizeItem(it) {
   };
 }
 
+// ---------- 补充源：蛋卷未收录但用户关心的指数 ----------
+// 科创综指 SH000680：蛋卷 63 清单没有；中证官网 perf 接口有每日 PE-TTM（2024-10 起有数据）。
+// 当日 PE 从中证官网拿；PE 百分位用库里 valuation_history 的该指数 PE 序列现算（与回填同口径）。
+
+const CSINDEX_PERF_URL = 'https://www.csindex.com.cn/csindex-home/perf/index-perf';
+const EXTRA_INDICES = [
+  { code: 'SH000680', name: '科创综指', csCode: '000680' }
+];
+
+// 从 valuation_history 重建某指数的 PE 序列（升序日期），返回 {dates, values}
+function loadIndexPESeries(code) {
+  return new Promise(function (resolve) {
+    const db = getDB();
+    db.all('SELECT date, payload FROM valuation_history ORDER BY date', [], function (err, rows) {
+      if (err || !rows || !rows.length) return resolve({ dates: [], values: [] });
+      const dates = [];
+      const values = [];
+      rows.forEach(function (r) {
+        try {
+          const parsed = JSON.parse(r.payload);
+          const items = Array.isArray(parsed) ? parsed : (Array.isArray(parsed && parsed.items) ? parsed.items : []);
+          const hit = items.find(function (i) { return i.code === code && i.pe != null; });
+          if (hit) { dates.push(r.date); values.push(hit.pe); }
+        } catch (e) { /* 跳过坏行 */ }
+      });
+      resolve({ dates: dates, values: values });
+    });
+  });
+}
+
+// 序列 + 当日 PE → 百分位（bisect_right / n，与回填脚本同口径）
+function pePercentileFromSeries(series, pe) {
+  const values = (series && series.values) || [];
+  if (!values.length || pe == null) return null;
+  const sorted = values.slice().sort(function (a, b) { return a - b; });
+  let lo = 0, hi = sorted.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted[mid] <= pe) lo = mid + 1; else hi = mid; }
+  return Math.round((lo / sorted.length) * 1000) / 1000;
+}
+
+// 拉中证官网某指数最近一个交易日的 PE-TTM
+function fetchCSIndexPE(csCode) {
+  const end = new Date();
+  const start = new Date(end.getTime() - 14 * 24 * 3600 * 1000);
+  const fmt = function (d) { return d.toISOString().slice(0, 10).replace(/-/g, ''); };
+  const url = CSINDEX_PERF_URL + '?indexCode=' + csCode + '&startDate=' + fmt(start) + '&endDate=' + fmt(end);
+  return httpsGetJSON(url).then(function (raw) {
+    const rows = (raw && raw.data) || [];
+    for (let i = rows.length - 1; i >= 0; i--) {
+      if (rows[i] && rows[i].peg) {
+        const d = rows[i].tradeDate; // yyyyMMdd
+        return { pe: Math.round(rows[i].peg * 100) / 100, date: d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8) };
+      }
+    }
+    return null;
+  }).catch(function () { return null; });
+}
+
+// 蛋卷清单追加补充指数（SH000680 等）；并发拉取，失败静默跳过
+function appendExtraIndices(list) {
+  return Promise.all(EXTRA_INDICES.map(function (meta) {
+    if (list.some(function (i) { return i.code === meta.code; })) return null; // 蛋卷已有则不重复
+    return Promise.all([fetchCSIndexPE(meta.csCode), loadIndexPESeries(meta.code)])
+      .then(function (rs) {
+        const peInfo = rs[0];
+        const series = rs[1];
+        if (!peInfo || !series.values.length) return null;
+        const pePct = pePercentileFromSeries(series, peInfo.pe);
+        return {
+          code: meta.code,
+          name: meta.name,
+          pe: peInfo.pe,
+          pePct: pePct,
+          pb: null,
+          pbPct: null,
+          roe: null,
+          dividendYield: null,
+          evaType: pePct == null ? '' : (pePct < 0.3 ? 'low' : (pePct < 0.7 ? 'mid' : 'high')),
+          ts: Date.now()
+        };
+      }).catch(function () { return null; });
+  })).then(function (extras) {
+    extras.forEach(function (e) { if (e) list.push(e); });
+    return list;
+  });
+}
+
 // 拉取全量快照（带 2h 内存缓存）；force=true 强制绕缓存
 async function getValuationSnapshot(force) {
   if (!force && _cache && (Date.now() - _cache.ts) < CACHE_TTL) {
@@ -90,7 +177,8 @@ async function getValuationSnapshot(force) {
   const raw = await httpsGetJSON(DANJUAN_URL);
   const items = (raw && raw.data && raw.data.items) || [];
   if (!items.length) throw new Error('蛋卷估值接口返回空列表');
-  const list = items.map(normalizeItem).filter(Boolean);
+  let list = items.map(normalizeItem).filter(Boolean);
+  list = await appendExtraIndices(list);   // 追加科创综指等蛋卷未收录指数
   const data = {
     count: list.length,
     updatedAt: Math.max.apply(null, list.map(function (i) { return i.ts || 0; })),
