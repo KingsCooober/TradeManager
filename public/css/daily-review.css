@@ -1321,21 +1321,17 @@
 .dr-pos-tag-min { background: rgba(239, 71, 111, 0.14); color: var(--color-red); }
 .dr-pos-tag-empty { background: rgba(239, 71, 111, 0.22); color: var(--color-red); font-weight: 600; }
 
-/* K线固定数据面板（替代悬浮 tooltip，永不遮挡走势） */
+/* K线固定数据面板（替代悬浮 tooltip，永不遮挡走势）：无框、单行、贴图顶部，视觉上属于图表 */
 .dr-kline-readout {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 14px;
-  padding: 6px 10px;
-  margin-bottom: 6px;
-  min-height: 24px;
-  font-size: 12px;
-  line-height: 1.4;
+  gap: 3px 10px;
+  padding: 0 8px;
+  margin-bottom: 2px;
+  min-height: 18px;
+  font-size: 11px;
+  line-height: 1.35;
   color: var(--text-secondary);
-  background: var(--bg-card);
-  border: 1px solid var(--border-card);
-  border-radius: var(--radius-sm);
   font-variant-numeric: tabular-nums;
   overflow-x: auto;
   white-space: nowrap;

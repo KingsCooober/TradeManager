@@ -3642,8 +3642,6 @@ function buildDRKlineReadoutHTML(idx, i) {
 
   var prevClose = (i > 0 && data.ohlc[i - 1]) ? data.ohlc[i - 1][1] : null;
   var pct = prevClose ? (close - prevClose) / prevClose * 100 : null;
-  var chg = prevClose ? close - prevClose : null;
-  var amp = prevClose ? (high - low) / prevClose * 100 : null;
   var up  = (pct != null) ? (pct >= 0) : (close >= open);
   var c   = up ? DR_UP_COLOR : DR_DOWN_COLOR;
 
@@ -3652,10 +3650,8 @@ function buildDRKlineReadoutHTML(idx, i) {
   var h = '<span class="dr-ro-date">' + (data.dates[i] || '') + '</span>';
   h += '<span class="dr-ro-item">开 <b>' + fmt(open) + '</b></span>';
   h += '<span class="dr-ro-item">高 <b>' + fmt(high) + '</b></span>';
-  h += '<span class="dr-ro-item" style="color:' + c + ';">收 <b>' + fmt(close) + '</b></span>';
   h += '<span class="dr-ro-item">低 <b>' + fmt(low) + '</b></span>';
-  h += '<span class="dr-ro-item" style="color:' + c + ';">' + (pct == null ? '—' : sign(chg) + fmt(chg) + ' (' + sign(pct) + fmt(pct) + '%)') + '</span>';
-  h += '<span class="dr-ro-item">振幅 <b>' + (amp == null ? '—' : fmt(amp) + '%') + '</b></span>';
+  h += '<span class="dr-ro-item" style="color:' + c + ';">收 <b>' + fmt(close) + '</b> ' + (pct == null ? '' : sign(pct) + fmt(pct) + '%') + '</span>';
   h += '<span class="dr-ro-item">量 <b>' + (vol > 0 ? vol.toLocaleString('zh-CN') + '手' : '—') + '</b></span>';
 
   // MA / DIF / DEA / MACD —— 跟随图例开关：只显示当前可见的指标
@@ -3727,7 +3723,19 @@ function drawDRKlineChart(echarts, idx, key, data) {
       top: 0,
       textStyle: { fontSize: 11, color: '#5c5c70' }
     },
-    tooltip: { show: false },   // 悬浮窗会遮挡 K 线，改为上方固定 readout 栏（见 buildDRKlineReadoutHTML）
+    // tooltip 机制必须保留（axisPointer 十字线 + updateAxisPointer 事件链依赖它），
+    // 但浮层 DOM 完全隐藏（透明 + visibility:hidden），数据走上方固定 readout 栏，视觉零遮挡
+    tooltip: {
+      show: true,
+      trigger: 'axis',
+      axisPointer: { type: 'cross' },
+      backgroundColor: 'rgba(0,0,0,0)',
+      borderWidth: 0,
+      padding: 0,
+      textStyle: { color: 'rgba(0,0,0,0)' },
+      formatter: function () { return ' '; },
+      extraCssText: 'visibility:hidden;box-shadow:none;'
+    },
 
     axisPointer: {
       link: [{ xAxisIndex: 'all' }],
