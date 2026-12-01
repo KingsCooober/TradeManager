@@ -204,7 +204,7 @@ func TestMarketOverviewValidatesQueries(t *testing.T) {
 		"/api/v1/market/indexes?scope=invalid",
 		"/api/v1/market/index-series",
 		"/api/v1/market/flows?dimension=invalid",
-		"/api/v1/market/margin-balance?limit=1000",
+		"/api/v1/market/margin-balance?limit=2000",
 		"/api/v1/market/billboard?trade_date=11-08-2026",
 		"/api/v1/market/billboard/detail?symbol=600001.SH&trade_date=11-08-2026&reason=test",
 		"/api/v1/market/billboard/detail?symbol=600001.SH&trade_date=2026-08-11",
