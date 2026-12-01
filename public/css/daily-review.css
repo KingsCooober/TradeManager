@@ -237,6 +237,18 @@
   outline-offset: -2px;
 }
 
+/* 可折叠 section 的展开/收起箭头（details/summary 原生标记） */
+.dr-section--collapsible > summary.dr-section-header::after {
+  content: '▾';
+  margin-left: 8px;
+  color: var(--text-secondary, #888);
+  font-size: 12px;
+  transition: transform 0.15s ease;
+}
+.dr-section--collapsible[open] > summary.dr-section-header::after {
+  transform: rotate(180deg);
+}
+
 .dr-section-header-right {
   margin-left: auto;
   display: flex;

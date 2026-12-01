@@ -2277,6 +2277,16 @@ function renderDRTrades(dayTrades, holdings) {
 
   container.innerHTML = html;
 
+  // 折叠标题右侧显示汇总（折叠后仍可看到当日交易概况）
+  var collapseHint = document.getElementById('drTradesCollapseHint');
+  if (collapseHint) {
+    var parts = [];
+    if (opens.length > 0) parts.push('开仓 ' + opens.length);
+    if (exits.length > 0) parts.push('出场 ' + exits.length);
+    if (hasHoldings) parts.push('持仓 ' + holdings.length);
+    collapseHint.textContent = parts.length > 0 ? parts.join(' · ') : '';
+  }
+
   // 绑定事件（开仓/平仓/持仓卡片的可编辑字段统一处理）
   container.querySelectorAll('.dr-trade-field').forEach(function(el) {
     el.addEventListener('change', function() {
