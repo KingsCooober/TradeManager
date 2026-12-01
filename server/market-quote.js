@@ -13,7 +13,9 @@ const klineStore = require('./kline-store');
 // 4 个大盘指数：symbol 用于腾讯行情接口，secid 用于东方财富 K线接口
 // secid 格式: 1.000001 = 沪市(sh)，0.399001 = 深市(sz)
 const INDEX_MAP = {
-  sh:     { symbol: 'sh000001', secid: '1.000001', name: '上证指数' },
+  // key 'sh' 兼容历史复盘数据；名称显示为全A等权，
+  // 数据沿用 sh000001 腾讯通道（等权指数暂无免费稳定源）。
+  sh:     { symbol: 'sh000001', secid: '1.000001', name: '全A等权' },
   zza500: { symbol: 'sh000510', secid: '1.000510', name: '中证A500' },
   cyb50:  { symbol: 'sz399673', secid: '0.399673', name: '创业板50' },
   kc50:   { symbol: 'sh000688', secid: '1.000688', name: '科创50' }

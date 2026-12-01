@@ -5,7 +5,10 @@
 // 缓存分组：drMarketData / drHistoryData 及对应的 LoadTime / LoadPromise（资金面/情绪面已下线）
 
 var DR_INDICES = [
-  { key: 'sh',     name: '上证指数' },
+  // key 保持 'sh' 兼容历史复盘数据；名称改为全A等权，
+  // 数据通道沿用 sh000001（等权指数暂无免费稳定源，先用上证代理，
+  // 东财 Choice 800008 的批量接口在服务器出口被风控，仅 stock/get 单查可用）。
+  { key: 'sh',     name: '全A等权' },
   { key: 'zza500', name: '中证A500' },
   { key: 'cyb50',  name: '创业板50' },
   { key: 'kc50',   name: '科创50' }
