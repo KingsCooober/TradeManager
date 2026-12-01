@@ -2068,3 +2068,84 @@
     width: 100%;
   }
 }
+
+/* ==================== 估值温度条（子模块 B，蛋卷指数估值） ==================== */
+.dr-valuation-thermo {
+  padding: 4px 0;
+}
+.dr-valuation-loading {
+  font-size: 12px;
+  color: var(--text-secondary, #7f8c8d);
+  padding: 14px 0;
+  text-align: center;
+}
+.dr-valuation-loading a {
+  color: var(--accent, #3478f6);
+}
+.dr-vt-header {
+  display: grid;
+  grid-template-columns: 110px 64px 1fr 64px 60px;
+  gap: 10px;
+  align-items: center;
+  font-size: 11px;
+  color: var(--text-secondary, #7f8c8d);
+  padding: 0 4px 6px;
+}
+.dr-vt-row {
+  display: grid;
+  grid-template-columns: 110px 64px 1fr 64px 60px;
+  gap: 10px;
+  align-items: center;
+  padding: 7px 4px;
+  border-top: 1px solid var(--border-light, rgba(128, 128, 128, 0.12));
+  cursor: default;
+}
+.dr-vt-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary, #1c1c1e);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dr-vt-pe {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, #1c1c1e);
+}
+.dr-vt-bar-track {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--fill-secondary, rgba(128, 128, 128, 0.14));
+  overflow: hidden;
+}
+.dr-vt-bar {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  transition: width 0.4s ease;
+}
+.dr-vt-pct {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.dr-vt-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  padding: 2px 0;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+
+@media (max-width: 600px) {
+  .dr-vt-header,
+  .dr-vt-row {
+    grid-template-columns: 84px 52px 1fr 52px 52px;
+    gap: 6px;
+  }
+  .dr-vt-name { font-size: 12px; }
+}

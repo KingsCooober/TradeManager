@@ -78,6 +78,8 @@ function initDailyReview() {
   // 多维分析 · 行情 + 历史趋势图（资金面/情绪面已下线，数据在历史趋势图中查看）
   loadDRMarketData();
   loadDRHistoryCharts();
+  // 估值温度条（蛋卷指数估值，独立接口、与历史趋势无依赖）
+  loadDRValuationThermo();
 }
 
 // 订阅全局登录/登出事件，修复"未登录状态打开页面后登录"导致复盘不同步的 bug
@@ -1043,6 +1045,90 @@ var drDisplayDays = 60;            // 图表显示天数（默认 60）
 var drHistoryECharts = { margin: null, amount: null, ldd: null, upDown: null };  // ECharts 实例缓存
 var DR_HISTORY_CACHE_TTL = 5 * 60 * 1000; // 5 分钟
 var DR_HISTORY_API_DAYS = 2600;    // 后端最大可查询天数（2020-01-01 至今 ≈ 1700 个交易日，留余量）
+
+// ==================== 估值温度条（子模块 B，蛋卷指数估值） ====================
+
+// 核心指数精选（按复盘决策动线排序：宽基 → 成长 → 红利 → 海外）
+var DR_VALUATION_CORE = ['SH000300', 'SH000905', 'SH000852', 'SH000016', 'SZ399006', 'SH000688', 'SH000922', 'CSIH30533'];
+
+// 估值温度颜色：极冷(<10)蓝 → 偏冷(<30)绿 → 合理(<50)浅绿 → 偏热(<70)橙 → 极热(≥70)红 → <80>高烧深红
+function drValuationColor(p) {
+  if (p == null) return '#8e8e93';
+  if (p < 10) return '#32ade6';
+  if (p < 30) return '#30d158';
+  if (p < 50) return '#a3d977';
+  if (p < 70) return '#ff9f0a';
+  if (p < 80) return '#ff453a';
+  return '#d70015';
+}
+
+// 评级标签：与蛋卷 eva_type 对齐但按百分位独立判定（PE 百分位口径）
+function drValuationLabel(p) {
+  if (p == null) return { text: '无数据', color: '#8e8e93' };
+  if (p < 10) return { text: '极冷', color: '#32ade6' };
+  if (p < 30) return { text: '低估', color: '#30d158' };
+  if (p < 50) return { text: '偏低', color: '#a3d977' };
+  if (p < 70) return { text: '合理', color: '#ff9f0a' };
+  if (p < 80) return { text: '偏热', color: '#ff453a' };
+  return { text: '高估', color: '#d70015' };
+}
+
+// 拉取并渲染估值温度条（固定 DOM，无浮层遮挡；失败静默降级为提示文字）
+function loadDRValuationThermo(force) {
+  var el = document.getElementById('drValuationThermo');
+  if (!el) return Promise.resolve(null);
+  if (!el.dataset.loaded || force) {
+    el.innerHTML = '<div class="dr-valuation-loading">估值数据加载中…</div>';
+  }
+  return authFetch('/api/market/valuation' + (force ? '?force=1' : ''), { method: 'GET' })
+    .then(function (r) {
+      if (!r.ok) throw new Error('估值接口返回 ' + r.status);
+      return r.json();
+    })
+    .then(function (data) {
+      var items = data.items || [];
+      // 按核心清单排序；蛋卷缺某指数时跳过
+      var picked = [];
+      DR_VALUATION_CORE.forEach(function (code) {
+        var hit = items.find(function (i) { return i.code === code; });
+        if (hit) picked.push(hit);
+      });
+      if (!picked.length) throw new Error('核心指数估值数据为空');
+      el.innerHTML = renderDRValuationThermo(picked);
+      el.dataset.loaded = '1';
+      el.title = '数据更新：' + new Date(data.updatedAt).toLocaleDateString('zh-CN') + '（蛋卷基金，基于上市以来百分位）';
+      return data;
+    })
+    .catch(function (e) {
+      console.warn('[DR] 估值数据加载失败:', e.message);
+      el.innerHTML = '<div class="dr-valuation-loading">估值数据加载失败：' + e.message + '（<a href="javascript:void(0)" onclick="loadDRValuationThermo(true);return false;">重试</a>）</div>';
+      el.dataset.loaded = '';
+      return null;
+    });
+}
+
+// 渲染温度条 HTML：每行 = 指数名 | PE 值 | 温度条 | 百分位 | 评级标签
+function renderDRValuationThermo(items) {
+  var html = '<div class="dr-vt-header"><span>指数</span><span>PE</span><span>估值温度（PE 百分位）</span><span>百分位</span><span>评级</span></div>';
+  items.forEach(function (i) {
+    var pct = (i.pePct != null) ? Math.round(i.pePct * 100) : null;
+    var color = drValuationColor(pct);
+    var label = drValuationLabel(pct);
+    var pbTxt = (i.pb != null) ? i.pb : '--';
+    var pbPctTxt = (i.pbPct != null) ? Math.round(i.pbPct * 100) + '%' : '--';
+    var dyTxt = (i.dividendYield != null) ? (i.dividendYield * 100).toFixed(2) + '%' : '--';
+    // 悬浮提示放行级 title，不用浮动 tooltip（避免遮挡）
+    var rowTitle = i.name + '：PE ' + (i.pe != null ? i.pe : '--') + '（P' + (pct != null ? pct : '--') + '）· PB ' + pbTxt + '（P' + pbPctTxt + '）· 股息率 ' + dyTxt + ' · 蛋卷评级 ' + (i.evaType || '--');
+    html += '<div class="dr-vt-row" title="' + rowTitle.replace(/"/g, '&quot;') + '">' +
+      '<span class="dr-vt-name">' + i.name + '</span>' +
+      '<span class="dr-vt-pe">' + (i.pe != null ? i.pe : '--') + '</span>' +
+      '<span class="dr-vt-bar-wrap"><span class="dr-vt-bar-track"><span class="dr-vt-bar" style="width:' + (pct != null ? pct : 0) + '%;background:' + color + '"></span></span></span>' +
+      '<span class="dr-vt-pct" style="color:' + color + '">' + (pct != null ? pct + '%' : '--') + '</span>' +
+      '<span class="dr-vt-label" style="color:' + label.color + ';border-color:' + label.color + '55;background:' + label.color + '18">' + label.text + '</span>' +
+      '</div>';
+  });
+  return html;
+}
 
 // 拉取并渲染历史趋势图（始终拉全量，渲染时按 drDisplayDays 切片）
 function loadDRHistoryCharts(force) {
