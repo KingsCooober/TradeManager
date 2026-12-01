@@ -1164,8 +1164,11 @@ function loadValMarketTrendChart(currentColor) {
       .then(function (r) { return r.ok ? r.json() : { data: [] }; })
       .then(function (hist) {
         if (!el) return;
+        // details 折叠容器刚展开时布局可能未完成，0 尺寸 init 出来的图永远空白——强制重画一次
+        if (el.__inst && el.clientWidth === 0) { try { el.__inst.dispose(); } catch (e) {} el.__inst = null; }
         if (!el.__inst) el.__inst = echarts.init(el);
         var chart = el.__inst;
+        if (el.clientWidth === 0) { setTimeout(function () { try { chart.resize(); } catch (e) {} }, 80); }
         var series = (hist.data || []).map(function (row) {
           var hit = (row.items || []).find(function (i) { return i.code === 'SH000300'; });
           return hit && hit.pePct != null ? [row.date, Math.round(hit.pePct * 100)] : null;
@@ -1322,6 +1325,8 @@ function openValuationModal(code) {
         var chartEl = document.getElementById('valModalChart');
         if (valModalChartInst) { valModalChartInst.dispose(); valModalChartInst = null; }
         valModalChartInst = echarts.init(chartEl);
+        // mask 刚展开时布局可能未完成，0 尺寸兜底 resize
+        setTimeout(function () { try { if (valModalChartInst) valModalChartInst.resize(); } catch (e) {} }, 80);
         var peSeries = rows.map(function (r) { return r.pePct != null ? [r.date, Math.round(r.pePct * 100)] : null; }).filter(Boolean);
         var pbSeries = rows.map(function (r) { return r.pbPct != null ? [r.date, Math.round(r.pbPct * 100)] : null; }).filter(Boolean);
         var dates = rows.map(function (r) { return r.date; });
@@ -1379,7 +1384,13 @@ function setupDRValuationSection() {
   section.__bound = true;
   setupValFilters();
   section.addEventListener('toggle', function () {
-    if (section.open && !valData) loadValuation(false);
+    if (!section.open) return;
+    // 展开时容器从 display:none 变为可见：已 init 的图必须 resize 一次，否则宽高 0 永远空白
+    var thermoEl = document.getElementById('valThermoChart');
+    if (thermoEl && thermoEl.__inst && typeof thermoEl.__inst.resize === 'function') {
+      try { thermoEl.__inst.resize(); } catch (e) { /* 忽略 */ }
+    }
+    if (!valData) loadValuation(false);
   });
   // 默认展开则立即拉
   if (section.open) loadValuation(false);
