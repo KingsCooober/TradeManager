@@ -95,6 +95,23 @@ async function fetchIndexAmount(secid, limit) {
 
 // 核心：把 [since, 今天] 区间里成交额为空的日期补齐
 // 返回 { missing, filled, skipped, firstDate, lastDate }
+// 内置种子：本地一次性导出的大量真实成交额（2020 年以来逐日）
+// 为什么需要它：东财 push2his 只有 IPv6 解析，云服务器若无 IPv6 出口则完全连不上
+//   （curl 返回 http=000），联网回填在生产机上会必然失败。
+//   种子是静态历史事实，不随网络变化，作为回填的第一数据源；网络抓取仅在
+//   种子里查不到的日期上兜底（例如更新的交易日）。
+const SEED_FILE = path.join(__dirname, 'data', 'amount-seed.json');
+let _seed = null;
+function loadSeed() {
+  if (_seed) return _seed;
+  try {
+    _seed = JSON.parse(require('fs').readFileSync(SEED_FILE, 'utf8'));
+  } catch (e) {
+    _seed = {};
+  }
+  return _seed;
+}
+
 async function backfillAmount(options) {
   const opts = options || {};
   const since = opts.since || '2020-01-01';
@@ -129,19 +146,50 @@ async function backfillAmount(options) {
     const lastDate = missing[missing.length - 1].date;
     log('待补齐 ' + missing.length + ' 天：' + firstDate + ' ~ ' + lastDate);
 
-    // lmt 覆盖到最早缺失日即可，多留一倍余量防节假日
-    const spanDays = Math.ceil((Date.now() - new Date(firstDate + 'T00:00:00').getTime()) / 86400000);
-    const limit = Math.min(3000, Math.max(200, spanDays * 2));
-    const [sh, sz] = await Promise.all([
-      fetchIndexAmount(SH_SECID, limit),
-      fetchIndexAmount(SZ_SECID, limit)
-    ]);
-
+    // ---- 第一步：先用内置种子（离线、必然可用）----
+    const seed = loadSeed();
     let filled = 0, skipped = 0;
+    const stillMissing = [];
     for (const row of missing) {
+      const hit = seed[row.date];
+      if (!hit || !(hit.total > 0)) { stillMissing.push(row); continue; }
+      const changes = await run(
+        `UPDATE market_history
+            SET amount_sh_yi = ?, amount_sz_yi = ?, amount_total_yi = ?
+          WHERE date = ?
+            AND (amount_total_yi IS NULL OR amount_total_yi <= 0)`,
+        [hit.sh, hit.sz, hit.total, row.date]);
+      if (changes > 0) { filled++; } else { skipped++; }
+    }
+    if (filled > 0) log('   种子补齐 ' + filled + ' 天');
+
+    // ---- 第二步：种子覆盖不到的日期，再走网络（可能因机房无 IPv6 而失败）----
+    if (stillMissing.length === 0) {
+      return { missing: missing.length, filled: filled, skipped: skipped, firstDate: firstDate, lastDate: lastDate };
+    }
+
+    log('   种子里没有 ' + stillMissing.length + ' 天，尝试联网抓取…');
+    const netFirst = stillMissing[0].date;
+    const spanDays = Math.ceil((Date.now() - new Date(netFirst + 'T00:00:00').getTime()) / 86400000);
+    const limit = Math.min(3000, Math.max(200, spanDays * 2));
+    let sh = {}, sz = {};
+    try {
+      const res = await Promise.all([
+        fetchIndexAmount(SH_SECID, limit),
+        fetchIndexAmount(SZ_SECID, limit)
+      ]);
+      sh = res[0]; sz = res[1];
+    } catch (e) {
+      // 网络源不可用不是错误：种子已经尽力补过，剩下的等下次或换网络源
+      log('   联网抓取不可用（' + e.message + '），跳过剩余 ' + stillMissing.length + ' 天');
+      return { missing: missing.length, filled: filled, skipped: skipped + stillMissing.length,
+               firstDate: firstDate, lastDate: lastDate, networkError: e.message };
+    }
+
+    for (const row of stillMissing) {
       const shYuan = sh[row.date] || 0;
       const szYuan = sz[row.date] || 0;
-      if (shYuan <= 0 && szYuan <= 0) { skipped++; continue; }   // 非交易日，指数无该日 K
+      if (shYuan <= 0 && szYuan <= 0) { skipped++; continue; }
       const changes = await run(
         `UPDATE market_history
             SET amount_sh_yi = ?, amount_sz_yi = ?, amount_total_yi = ?

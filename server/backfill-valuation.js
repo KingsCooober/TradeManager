@@ -187,25 +187,61 @@ async function main() {
     return;
   }
 
-  console.log('4) 写库（只补空行，不覆盖已有的真实快照行）...');
-  let inserted = 0, kept = 0;
-  const existing = await all('SELECT date, source FROM valuation_history');
-  const existsMap = {};
-  existing.forEach(function (r) { existsMap[r.date] = r.source || ''; });
+  console.log('4) 写库（合并到已有行，保留原数据）...');
+  // ★ 关键：不能「同一天已有行就跳过」。历史上有两套回填（csindex 的 CSI 代码体系、
+  //   蛋卷的 SH/SZ/CSIH 代码体系），它们覆盖的是不同指数集合；若整天跳过，
+  //   蛋卷体系那批指数就永远没有历史（表现为某些指数走势图只有 7 个点）。
+  //   正确做法：把新指数合并进同一天的 items 里，按 code 去重，已有 code 不覆盖。
+  let mergedDays = 0, newDays = 0, addedItems = 0;
+  const existingRows = await all('SELECT date, payload, source FROM valuation_history');
+  const existingMap = {};
+  existingRows.forEach(function (r) {
+    let items = [];
+    try {
+      const p = JSON.parse(r.payload);
+      items = Array.isArray(p) ? p : (Array.isArray(p && p.items) ? p.items : []);
+    } catch (e) { /* 坏行当空处理 */ }
+    existingMap[r.date] = { items: items, source: r.source || '' };
+  });
 
   for (const date of dates) {
-    const items = Object.keys(byDate[date]).map(function (c) { return byDate[date][c]; });
-    if (items.length === 0) continue;
-    const payload = JSON.stringify({ date: date, items: items, backfilled: true });
-    if (existsMap[date]) { kept++; continue; }   // 已有真实快照的日子不动
-    const changes = await run(
-      `INSERT INTO valuation_history (date, payload, item_count, fetched_at, source)
-       VALUES (?, ?, ?, ?, 'danjuan-backfill')
-       ON CONFLICT(date) DO NOTHING`,
-      [date, payload, items.length, new Date().toISOString()]);
-    if (changes > 0) inserted++;
+    const incoming = Object.keys(byDate[date]).map(function (c) { return byDate[date][c]; });
+    if (incoming.length === 0) continue;
+
+    const exist = existingMap[date];
+    if (!exist) {
+      const payload = JSON.stringify({ date: date, items: incoming, backfilled: true });
+      await run(
+        `INSERT INTO valuation_history (date, payload, item_count, fetched_at, source)
+         VALUES (?, ?, ?, ?, 'danjuan-backfill')
+         ON CONFLICT(date) DO NOTHING`,
+        [date, payload, incoming.length, new Date().toISOString()]);
+      newDays++;
+      addedItems += incoming.length;
+      continue;
+    }
+
+    // 已有该日：只补缺失的 code，不覆盖原有值（原快照可能是真实当日抓取）
+    const have = {};
+    exist.items.forEach(function (i) { if (i && i.code) have[i.code] = true; });
+    const toAdd = incoming.filter(function (i) { return !have[i.code]; });
+    if (toAdd.length === 0) continue;
+
+    const mergedItems = exist.items.concat(toAdd);
+    // 该日原本就是回填来源 → 保持回填标记；原本是真实快照 → 保留真实来源与形状
+    const wasBackfill = /backfill/.test(exist.source);
+    const payload = JSON.stringify(
+      wasBackfill
+        ? { date: date, items: mergedItems, backfilled: true }
+        : mergedItems
+    );
+    await run(
+      `UPDATE valuation_history SET payload = ?, item_count = ? WHERE date = ?`,
+      [payload, mergedItems.length, date]);
+    mergedDays++;
+    addedItems += toAdd.length;
   }
-  console.log('   写入 ' + inserted + ' 行，保留已有真实快照 ' + kept + ' 行');
+  console.log('   新增 ' + newDays + ' 天，合并进已有行 ' + mergedDays + ' 天，累计补充指数点 ' + addedItems);
 
   const summary = await all('SELECT COUNT(*) n, MIN(date) mn, MAX(date) mx FROM valuation_history');
   console.log('===== 完成：valuation_history 现共 ' + summary[0].n + ' 行（' + summary[0].mn + ' ~ ' + summary[0].mx + '）=====');
