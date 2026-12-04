@@ -17,6 +17,13 @@ sleep 1
 echo "[deploy] 校验并回填成交额历史..."
 node backfill-amount.js 2020-01-01 || echo "[deploy] ⚠ 成交额回填失败，继续部署（服务启动后会重试）"
 
+# 估值历史回填：valuation_history 原本靠「每日首次访问落一行」自积累，
+# 新库/新机器上是空的，估值温度模块的温度计走势图和详情弹窗都没有历史可画。
+# 用蛋卷的单指数 PE 历史接口（2016 年起）回填，只补空行、不覆盖真实快照。
+# 联网逐指数拉取约 30~60 秒；失败不阻断部署（页面仍显示当日快照）。
+echo "[deploy] 校验并回填估值历史..."
+node backfill-valuation.js || echo "[deploy] ⚠ 估值历史回填失败，继续部署"
+
 echo "[deploy] 启动新服务..."
 # JWT 密钥：优先用环境变量（多机部署/需要共用时在服务器上导出 JWT_SECRET）。
 # 未设置时 server/auth.js 会在 server/.jwt-secret 生成并持久化一份本机专用密钥，

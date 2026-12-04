@@ -1169,8 +1169,15 @@ function loadValMarketTrendChart(currentColor) {
         if (!el.__inst) el.__inst = echarts.init(el);
         var chart = el.__inst;
         if (el.clientWidth === 0) { setTimeout(function () { try { chart.resize(); } catch (e) {} }, 80); }
+        // ★ /api/market/valuation/history 返回的是 getIndexTrend 的扁平结果
+        //   [{date, pe, pePct, pb, pbPct}]（已按 code 过滤好），不是 {date, items:[...]}。
+        //   原来按 row.items 解析，任何情况下都取不到值 → 走势图永远显示「历史积累中」占位。
+        //   这里同时兼容两种形状，避免接口将来改回打包形状又坏一次。
         var series = (hist.data || []).map(function (row) {
-          var hit = (row.items || []).find(function (i) { return i.code === 'SH000300'; });
+          if (row && typeof row.pePct === 'number') {
+            return [row.date, Math.round(row.pePct * 100)];
+          }
+          var hit = (row && row.items || []).find(function (i) { return i.code === 'SH000300'; });
           return hit && hit.pePct != null ? [row.date, Math.round(hit.pePct * 100)] : null;
         }).filter(Boolean);
         chart.clear();
@@ -1213,7 +1220,7 @@ function loadValMarketTrendChart(currentColor) {
           }],
           graphic: series.length === 0 ? [{
             type: 'text', left: 'center', top: 'middle',
-            style: { text: '百分位历史从 2026-12-01 起积累\n约需 2~4 周形成可见走势', fill: '#8e8e93', fontSize: 12, align: 'center', lineHeight: 20 }
+            style: { text: '暂无该指数的 PE 百分位历史\n可执行 node server/backfill-valuation.js 回填', fill: '#8e8e93', fontSize: 12, align: 'center', lineHeight: 20 }
           }] : []
         });
       });
@@ -1312,14 +1319,19 @@ function openValuationModal(code) {
     '股息率 ' + (item.dividendYield != null ? (item.dividendYield * 100).toFixed(2) + '%' : '--');
   document.getElementById('valModalMeta').innerHTML = meta;
 
-  document.getElementById('valModalHint').textContent = '历史序列自 2026-12-01 起积累（蛋卷仅提供当下快照）；数据不足时以占位提示显示。';
+  document.getElementById('valModalHint').textContent = 'PE/PB 温度 = 该指数百分位在历史序列中的位置（0° 最低、100° 最高）；历史序列含蛋卷 PE 历史回填（2016 年起）。';
 
   loadValEcharts().then(function (echarts) {
     return authFetch('/api/market/valuation/history?code=' + encodeURIComponent(code) + '&days=2600', { method: 'GET' })
       .then(function (r) { return r.ok ? r.json() : { data: [] }; })
       .then(function (hist) {
+        // ★ 同上：接口返回扁平 {date, pePct, pbPct}，不是 {date, items:[...]}。
+        //   两种形状都兼容，否则弹窗里永远画不出 PE/PB 温度走势。
         var rows = (hist.data || []).map(function (row) {
-          var hit = (row.items || []).find(function (i) { return i.code === code; });
+          if (row && (typeof row.pePct === 'number' || typeof row.pbPct === 'number')) {
+            return { date: row.date, pePct: row.pePct, pbPct: row.pbPct };
+          }
+          var hit = (row && row.items || []).find(function (i) { return i.code === code; });
           return hit ? { date: row.date, pePct: hit.pePct, pbPct: hit.pbPct } : null;
         }).filter(Boolean);
         var chartEl = document.getElementById('valModalChart');
@@ -1330,9 +1342,18 @@ function openValuationModal(code) {
         var peSeries = rows.map(function (r) { return r.pePct != null ? [r.date, Math.round(r.pePct * 100)] : null; }).filter(Boolean);
         var pbSeries = rows.map(function (r) { return r.pbPct != null ? [r.date, Math.round(r.pbPct * 100)] : null; }).filter(Boolean);
         var dates = rows.map(function (r) { return r.date; });
+        // ★ 历史回填行只有 PE（蛋卷 PE 历史接口不含 PB），PB 只有当日快照那一个点。
+        //   少于 3 个点就不画 PB 线、也不进图例 —— 否则图上会出现一条贴着底的假平线，
+        //   或一个孤立圆点，比不画更误导。
+        var pbUsable = pbSeries.length >= 3;
+        var legendData = pbUsable ? ['PE 温度', 'PB 温度'] : ['PE 温度'];
+        var seriesList = [{ name: 'PE 温度', type: 'line', data: peSeries, showSymbol: false, lineStyle: { color: '#3478f6', width: 2 } }];
+        if (pbUsable) {
+          seriesList.push({ name: 'PB 温度', type: 'line', data: pbSeries, showSymbol: false, lineStyle: { color: '#ab47bc', width: 2 } });
+        }
         valModalChartInst.setOption({
           grid: { left: 40, right: 14, top: 30, bottom: 28 },
-          legend: { top: 2, data: ['PE 温度', 'PB 温度'], textStyle: { fontSize: 11, color: '#8e8e93' } },
+          legend: { top: 2, data: legendData, textStyle: { fontSize: 11, color: '#8e8e93' } },
           tooltip: {
             trigger: 'axis',
             formatter: function (ps) {
@@ -1352,15 +1373,20 @@ function openValuationModal(code) {
             splitLine: { lineStyle: { color: 'rgba(128,128,128,0.12)' } },
             axisLabel: { fontSize: 10, color: '#8e8e93', formatter: '{value}°' }
           },
-          series: [
-            { name: 'PE 温度', type: 'line', data: peSeries, showSymbol: false, lineStyle: { color: '#3478f6', width: 2 } },
-            { name: 'PB 温度', type: 'line', data: pbSeries, showSymbol: false, lineStyle: { color: '#ab47bc', width: 2 } }
-          ],
+          series: seriesList,
           graphic: rows.length === 0 ? [{
             type: 'text', left: 'center', top: 'middle',
             style: { text: '该指数的历史序列还在积累中\n（每日一点，逐步形成走势）', fill: '#8e8e93', fontSize: 13, align: 'center', lineHeight: 22 }
           }] : []
         });
+        // PB 历史不可用时在提示行里说清楚，避免用户以为是加载失败
+        if (!pbUsable && rows.length > 0) {
+          var hintEl = document.getElementById('valModalHint');
+          if (hintEl) {
+            hintEl.textContent = '蓝色为 PE 温度历史（2016 年起，含蛋卷 PE 历史回填）；' +
+              'PB 历史蛋卷未提供，仅当日快照有值，故不画 PB 曲线。';
+          }
+        }
       });
   }).catch(function (e) {
     document.getElementById('valModalHint').textContent = '历史序列加载失败：' + e.message;
