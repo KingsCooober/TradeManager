@@ -1160,6 +1160,50 @@ function calcPercentileValue(arr, p) {
   return valid[lo] + (valid[hi] - valid[lo]) * (rank - lo);
 }
 
+// 计算「逐日 expanding 历史百分位」序列 —— 这是图上那条「历史估值温度」曲线。
+// 口径与行情总览（overview 的 annotateMarginPercentileSeries）完全一致：
+//   前缀样本 = 起始日到当日（含当日）的全部有效值，
+//   百分位 = 前缀中 ≤ 当日值的样本占比 × 100。
+// 注意：必须逐日滚动计算，不能拿「今天的分位」当成整段历史的分位——
+//   之前图表只画了当天一个 P 值 + P90/P95/P98 三条静态参考线，
+//   所以整段历史上找不到任何「当时的估值温度」。
+// 参数：values 与 fullData 等长，缺失日传 null（不进入样本，避免用 0 污染分位）
+// 返回：与 values 等长的数组，样本不足 minSamples 的位置为 null
+function calcPercentileSeries(values, minSamples) {
+  var min = minSamples || 30;
+  var sorted = [];                                   // 有序前缀样本
+  var out = new Array(values.length);
+  for (var i = 0; i < values.length; i++) out[i] = null;
+  var used = 0;
+  for (var i2 = 0; i2 < values.length; i2++) {
+    var v = values[i2];
+    if (typeof v !== 'number' || isNaN(v) || v <= 0) continue;   // 缺失/0 不计入样本
+    // 二分插入，保持 sorted 升序
+    var lo = 0, hi = sorted.length;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (sorted[mid] < v) lo = mid + 1; else hi = mid; }
+    sorted.splice(lo, 0, v);
+    used++;
+    if (used < min) continue;
+    // ≤ v 的样本数（upper bound，含当日自身）
+    var a = 0, b = sorted.length;
+    while (a < b) { var m = (a + b) >> 1; if (sorted[m] <= v) a = m + 1; else b = m; }
+    out[i2] = a * 100 / sorted.length;
+  }
+  return out;
+}
+
+// 把「全量日期 → 百分位」映射按显示窗口切开，供图表直接使用
+function pickPercentileSeries(fullData, displayData, fullPct) {
+  var byDate = {};
+  for (var i = 0; i < fullData.length; i++) {
+    var p = fullPct[i];
+    if (p != null) byDate[fullData[i].date] = Math.round(p * 10) / 10;
+  }
+  return displayData.map(function(d) {
+    return byDate[d.date] != null ? byDate[d.date] : null;
+  });
+}
+
 // 百分位配色：低位绿、中位黄、高位红
 function percentileColor(p) {
   if (p == null) return '#8e8e93';
@@ -1221,7 +1265,13 @@ function drawDRMarginChart(echarts, displayData, fullData) {
   // ★ 用于标记点/Pxx 计算的有效数组（仅含真实有值的点）
   var validVals = marginArr.filter(function(v) { return v !== null; });
   // 全量数据：百分位（仍用 fullData；口径为融资余额）
-  var fullMarginArr = (fullData || displayData).map(function(d) { return Math.round((d.rzye || 0) / 1e8); });
+  // ★ 缺失日必须给 null，不能给 0 —— 0 会被当成「历史最低分位样本」，
+  //   把百分位整体拉高（成交额图曾因此把真实的 P68 算成 P87）。
+  var fullSrc = fullData || displayData;
+  var fullMarginArr = fullSrc.map(function(d) { return (d.rzye || 0) > 0 ? Math.round(d.rzye / 1e8) : null; });
+  // ★ 逐日 expanding 百分位序列（历史估值温度曲线）
+  var fullMarginPct = calcPercentileSeries(fullMarginArr, 30);
+  var marginPctSeries = pickPercentileSeries(fullSrc, displayData, fullMarginPct);
   // ★ currentVal 取最后一个有效值（最后一个非 null 的项）
   var lastIdx = -1;
   for (var _i = marginArr.length - 1; _i >= 0; _i--) { if (marginArr[_i] !== null) { lastIdx = _i; break; } }
@@ -1231,6 +1281,9 @@ function drawDRMarginChart(echarts, displayData, fullData) {
   for (var _j = lastIdx - 1; _j >= 0; _j--) { if (marginArr[_j] !== null) { prevIdx = _j; break; } }
   if (prevIdx >= 0) { prevVal = marginArr[prevIdx]; prevDate = dates[prevIdx]; }
   var percentP = calcPercentile(fullMarginArr, currentVal);
+  // 与逐日序列的最后一点保持一致，避免当天两个口径打架（口径相同，这里只是取整对齐）
+  var marginPctNow = lastIdx >= 0 ? marginPctSeries[lastIdx] : null;
+  if (marginPctNow != null) percentP = Math.round(marginPctNow);
   // Y 轴范围基于显示数据（过滤 null）
   var _validMargin = marginArr.filter(function(v) { return v !== null; });
   var maxVal = _validMargin.length ? Math.max.apply(null, _validMargin) : 0;
@@ -1253,12 +1306,12 @@ function drawDRMarginChart(echarts, displayData, fullData) {
   var chart = echarts.init(el);
   chart.setOption({
     backgroundColor: 'transparent',
-    // top 由 20 提到 40：给顶部图例留位置（融资/融券两条）
-    grid: { left: 50, right: 52, top: 40, bottom: 30 },
+    // top 由 20 提到 40：给顶部图例留位置（融资/融券/历史百分位三条）
+    grid: { left: 50, right: 100, top: 40, bottom: 30 },
     legend: {
       top: 4, left: 4, itemWidth: 14, itemHeight: 8, itemGap: 14,
       textStyle: { color: ts.textColor, fontSize: 10 },
-      data: ['融资余额', '融券余额']
+      data: ['融资余额', '融券余额', '历史百分位']
     },
     tooltip: {
       trigger: 'axis',
@@ -1268,7 +1321,7 @@ function drawDRMarginChart(echarts, displayData, fullData) {
         var byName = {};
         p.forEach(function(it) { byName[it.seriesName] = it; });
         var lines = [p[0].axisValue];
-        var rz = byName['融资余额'], rq = byName['融券余额'];
+        var rz = byName['融资余额'], rq = byName['融券余额'], pc = byName['历史百分位'];
         if (rz && rz.value != null) {
           lines.push(rz.marker + ' 融资余额: ' + Number(rz.value).toLocaleString('zh-CN') + ' 亿');
         }
@@ -1279,6 +1332,11 @@ function drawDRMarginChart(echarts, displayData, fullData) {
           var total = Number(rz.value) + Number(rq.value);
           var ratio = total > 0 ? (Number(rq.value) / total * 100) : 0;
           lines.push('<span style="opacity:.7">两融合计: ' + total.toFixed(2) + ' 亿 · 融券占比 ' + ratio.toFixed(2) + '%</span>');
+        }
+        // ★ 当天在 2020 年以来全样本中的历史百分位（估值温度）
+        if (pc && pc.value != null) {
+          lines.push(pc.marker + ' 历史百分位: <b>' + Number(pc.value).toFixed(1) + '%</b>' +
+            '<span style="opacity:.7">（高于历史上 ' + Number(pc.value).toFixed(1) + '% 的交易日）</span>');
         }
         return lines.join('<br/>');
       }
@@ -1306,6 +1364,17 @@ function drawDRMarginChart(echarts, displayData, fullData) {
       max: Math.ceil(Math.max(1, rqMax + (rqMax - rqMin) * 0.15 + 1)),
       axisLine:  { lineStyle: { color: ts.gridLine } },
       axisLabel: { color: '#bf5af2', fontSize: 10, formatter: function(v) { return v + ' 亿'; } },
+      splitLine: { show: false }
+    }, {
+      // ★ 历史百分位（第三条轴，0-100）：估值温度本身是一条 0-100 的曲线，
+      //   必须独立成轴，否则会被余额（万亿级）压成贴底直线，历史上完全看不见。
+      type: 'value',
+      min: 0, max: 100,
+      interval: 25,
+      position: 'right',
+      offset: 52,                       // 与融券轴错开，避免刻度叠字
+      axisLine: { show: true, lineStyle: { color: '#e39bb5' } },
+      axisLabel: { color: '#e39bb5', fontSize: 10, formatter: '{value}%' },
       splitLine: { show: false }
     }],
     series: [{
@@ -1416,6 +1485,35 @@ function drawDRMarginChart(echarts, displayData, fullData) {
         },
         data: (lastRqVal != null ? [{ name: '融券当前', value: lastRqVal, xAxis: lastIdx, yAxis: lastRqVal }] : [])
       }
+    }, {
+      // ★ 历史百分位曲线（估值温度）：逐日 expanding 分位，0-100
+      //   这是「历史上估值温度」的唯一可视化通道，缺了它整段历史只剩当天一个 P 值
+      name: '历史百分位',
+      type: 'line',
+      yAxisIndex: 2,
+      data: marginPctSeries,
+      smooth: true,
+      symbol: 'none',
+      connectNulls: false,
+      lineStyle: { color: '#e39bb5', width: 1.8, type: 'dashed' },
+      itemStyle: { color: '#e39bb5' },
+      z: 5,
+      markLine: {
+        silent: true,
+        symbol: ['none', 'none'],
+        data: [50].map(function(pv) {
+          return [{ xAxis: 0, yAxis: pv, lineStyle: { color: '#e39bb5', width: 1, type: 'dotted', opacity: 0.45 }, label: { show: false } },
+                  { xAxis: 'max', yAxis: pv, lineStyle: { color: '#e39bb5', width: 1, type: 'dotted', opacity: 0.45 },
+                    label: { show: true, position: 'insideStartTop', formatter: '分位 50%', color: '#e39bb5', fontSize: 9, fontWeight: 600 } }];
+        })
+      },
+      markPoint: (marginPctNow != null ? {
+        // 只留一个彩色圆点；P 值由融资余额线上的 pin 负责显示，避免同一个值画两遍
+        symbol: 'circle', symbolSize: 10,
+        itemStyle: { color: percentileColor(marginPctNow), borderColor: '#fff', borderWidth: 1.5 },
+        label: { show: false },
+        data: [{ name: '当前分位', value: Math.round(marginPctNow * 10) / 10, xAxis: lastIdx, yAxis: marginPctNow }]
+      } : { data: [] })
     }]
   });
   if (drHistoryECharts.margin) drHistoryECharts.margin.dispose();
@@ -1436,7 +1534,13 @@ function drawDRAmountChart(echarts, displayData, fullData) {
   // 两市总成交额（亿元）—— 缺失日期设为 null（折线断开），让 4 张图时间轴对齐
   var amountArr = displayData.map(function(d) { return (d.amount_total_yi || 0) > 0 ? Math.round(d.amount_total_yi) : null; });
   // 全量数据：百分位（仍用 fullData）
-  var fullAmountArr = (fullData || displayData).map(function(d) { return Math.round(d.amount_total_yi || 0); });
+  // ★ 缺失日给 null，不能给 0 —— 成交额历史里曾有 969 天为 0，
+  //   0 混进样本会把真实 P68 抬成 P87，整条分位曲线一起失真。
+  var fullSrc = fullData || displayData;
+  var fullAmountArr = fullSrc.map(function(d) { return (d.amount_total_yi || 0) > 0 ? Math.round(d.amount_total_yi) : null; });
+  // ★ 逐日 expanding 百分位序列（历史估值温度曲线）
+  var fullAmountPct = calcPercentileSeries(fullAmountArr, 30);
+  var amountPctSeries = pickPercentileSeries(fullSrc, displayData, fullAmountPct);
   // ★ 当前值取最后一个有效项（最后一个非 null）—— 用 lastIdx/prevIdx 避免 08-27 未发布导致错位
   var lastIdx = -1;
   for (var _i = amountArr.length - 1; _i >= 0; _i--) { if (amountArr[_i] !== null) { lastIdx = _i; break; } }
@@ -1446,6 +1550,9 @@ function drawDRAmountChart(echarts, displayData, fullData) {
   var prevVal = prevIdx >= 0 ? amountArr[prevIdx] : null;
   var prevDate = prevIdx >= 0 ? dates[prevIdx] : '';
   var percentP = calcPercentile(fullAmountArr, currentVal);
+  // 与逐日序列最后一点对齐，避免当天出现两个互相矛盾的分位读数
+  var amountPctNow = lastIdx >= 0 ? amountPctSeries[lastIdx] : null;
+  if (amountPctNow != null) percentP = Math.round(amountPctNow);
   // 5日均线：含 null 的数组 calcSimpleMA 会怎么算？要兼容
   var ma5 = calcSimpleMA(amountArr, 5);
   // Y 轴范围：基于有效数据
@@ -1462,10 +1569,27 @@ function drawDRAmountChart(echarts, displayData, fullData) {
   var chart = echarts.init(el);
   chart.setOption({
     backgroundColor: 'transparent',
-    grid: { left: 50, right: 20, top: 30, bottom: 30 },
-    tooltip: { trigger: 'axis' },
+    grid: { left: 50, right: 62, top: 30, bottom: 30 },
+    tooltip: {
+      trigger: 'axis',
+      formatter: function(params) {
+        if (!params || !params.length) return '';
+        var out = [params[0].axisValue];
+        params.forEach(function(it) {
+          if (it.value == null) return;
+          if (it.seriesName === '历史百分位') {
+            out.push(it.marker + ' 历史百分位: <b>' + Number(it.value).toFixed(1) + '%</b>');
+          } else if (it.seriesName === '两市总成交额') {
+            out.push(it.marker + ' 成交额: ' + Number(it.value).toLocaleString('zh-CN') + ' 亿');
+          } else {
+            out.push(it.marker + ' ' + it.seriesName + ': ' + Number(it.value).toLocaleString('zh-CN') + ' 亿');
+          }
+        });
+        return out.join('<br/>');
+      }
+    },
     legend: {
-      data: ['两市总成交额', '5日均线'],
+      data: ['两市总成交额', '5日均线', '历史百分位'],
       textStyle: { color: ts.textColor, fontSize: 10 },
       top: 0, right: 0
     },
@@ -1475,7 +1599,7 @@ function drawDRAmountChart(echarts, displayData, fullData) {
       axisLine:  { lineStyle: { color: ts.gridLine } },
       axisLabel: { color: ts.textColor, fontSize: 10, interval: Math.max(0, Math.floor(dates.length / 8) - 1) }
     },
-    yAxis: {
+    yAxis: [{
       type: 'value',
       // ★ Y 轴起点 = 数据最小值 × 0.95（比最小值低 5%，与顶部对称）
       min: Math.floor(Math.max(0, minVal * 0.95)),
@@ -1484,7 +1608,16 @@ function drawDRAmountChart(echarts, displayData, fullData) {
       axisLine:  { lineStyle: { color: ts.gridLine } },
       axisLabel: { color: ts.textColor, fontSize: 10, formatter: function(v) { return v >= 10000 ? (v/10000).toFixed(2) + ' 万亿' : v + ' 亿'; } },
       splitLine: { lineStyle: { color: ts.gridLine, type: 'dashed' } }
-    },
+    }, {
+      // ★ 历史百分位（右轴，0-100）：估值温度曲线独立成轴，否则会被万亿级成交额压平
+      type: 'value',
+      min: 0, max: 100,
+      interval: 25,
+      position: 'right',
+      axisLine: { show: true, lineStyle: { color: '#e39bb5' } },
+      axisLabel: { color: '#e39bb5', fontSize: 10, formatter: '{value}%' },
+      splitLine: { show: false }
+    }],
     series: [
       {
         name: '两市总成交额',
@@ -1564,6 +1697,37 @@ function drawDRAmountChart(echarts, displayData, fullData) {
         symbol: 'none',
         lineStyle: { color: '#0a84ff', width: 1.5, type: 'dashed' },
         itemStyle: { color: '#0a84ff' }
+      },
+      {
+        // ★ 历史百分位曲线（估值温度）：逐日 expanding 分位，0-100
+        //   没有这条线，图上只能看到当天一个 P 值，历史上完全读不到当时的估值温度
+        name: '历史百分位',
+        type: 'line',
+        yAxisIndex: 1,
+        data: amountPctSeries,
+        smooth: true,
+        symbol: 'none',
+        connectNulls: false,
+        lineStyle: { color: '#e39bb5', width: 1.8, type: 'dashed' },
+        itemStyle: { color: '#e39bb5' },
+        z: 5,
+        markLine: {
+          silent: true,
+          symbol: ['none', 'none'],
+          data: [50].map(function(pv) {
+            return [{ xAxis: 0, yAxis: pv, lineStyle: { color: '#e39bb5', width: 1, type: 'dotted', opacity: 0.45 }, label: { show: false } },
+                    { xAxis: 'max', yAxis: pv, lineStyle: { color: '#e39bb5', width: 1, type: 'dotted', opacity: 0.45 },
+                      label: { show: true, position: 'insideStartTop', formatter: '分位 50%', color: '#e39bb5', fontSize: 9, fontWeight: 600 } }];
+          })
+        },
+        markPoint: (amountPctNow != null ? {
+          // 只留一个彩色圆点标出「今天的温度落在 0-100 的哪一档」；
+          // 数值 P 由成交额那条线上的 pin 负责显示，避免同一个 P 值画两遍互相压字。
+          symbol: 'circle', symbolSize: 10,
+          itemStyle: { color: percentileColor(amountPctNow), borderColor: '#fff', borderWidth: 1.5 },
+          label: { show: false },
+          data: [{ name: '当前分位', value: Math.round(amountPctNow * 10) / 10, xAxis: lastIdx, yAxis: amountPctNow }]
+        } : { data: [] })
       }
     ]
   });

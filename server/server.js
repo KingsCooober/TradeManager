@@ -24,6 +24,8 @@ const marketFund = require('./market-fund');
 const marketSentiment = require('./market-sentiment');
 // 市场数据历史快照（每天拉到数据时自动写入 market_history 表，供折线图展示）
 const marketHistory = require('./market-history');
+// 成交额历史回补（成交额缺失会让 0 混进百分位样本，把估值温度整体抬高，见下方 history 接口）
+const amountBackfill = require('./backfill-amount');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -1140,12 +1142,44 @@ app.get('/api/market/history', auth.authMiddleware, async (req, res) => {
         .catch(function(e) { console.warn('[market] history 触发情绪面失败:', e.message); })
     ]);
     const rows = await marketHistory.getHistory(days);
+    // 顺手侦测并回补近一年的成交额缺口（fire-and-forget，不阻塞本次响应）
+    triggerAmountBackfill();
     res.json({ days: days, count: rows.length, data: rows });
   } catch (e) {
     console.error('[market] getHistory 失败:', e.message);
     res.status(500).json({ error: '历史数据获取失败: ' + e.message });
   }
 });
+
+// 成交额历史缺口自动回补
+// 背景：market_history 里的 amount_* 列曾在多个区间长期为 0（东财接口超时 /
+//   历史上未落库）。这些 0 会被前端的百分位计算当成「历史最低值」样本，
+//   把当天的分位从真实的 P68 抬到 P87 —— 估值温度整体失真。
+// 策略：进程内节流（默认 30 分钟最多跑一次），单次最多补 40 天，异步执行不阻塞响应。
+let amountBackfillRunning = false;
+let amountBackfillLastAt = 0;
+const AMOUNT_BACKFILL_INTERVAL = 30 * 60 * 1000;
+
+function triggerAmountBackfill() {
+  if (process.env.AMOUNT_BACKFILL === '0') return;
+  if (amountBackfillRunning) return;
+  if (Date.now() - amountBackfillLastAt < AMOUNT_BACKFILL_INTERVAL) return;
+  amountBackfillRunning = true;
+  amountBackfillLastAt = Date.now();
+  const since = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10);
+  amountBackfill.backfillAmount({ since: since, maxDays: 40 })
+    .then(function(r) {
+      if (r.filled > 0) {
+        console.log('[market] 成交额历史自动回补：补齐 ' + r.filled + ' 天（' + r.firstDate + ' ~ ' + r.lastDate + '）');
+      }
+    })
+    .catch(function(e) {
+      console.warn('[market] 成交额历史自动回补失败:', e.message);
+    })
+    .then(function() {
+      amountBackfillRunning = false;
+    });
+}
 
 // 单只指数 K线完整快照（含 MA5/10/20 + MACD(12,26,9) + 成交额）
 // 入参：code = sh|zza500|cyb50|kc50，count = 30~1500（默认 120）
@@ -1535,6 +1569,11 @@ app.use((err, req, res, next) => {
 const httpServer = app.listen(PORT, () => {
   console.log(`服务器运行在 http://localhost:${PORT}`);
   console.log(`本地访问: http://localhost:${PORT}`);
+  // 启动后异步补齐成交额历史（不阻塞监听；data.db 被重建/换机器部署时靠这一步补全）
+  // AMOUNT_BACKFILL=0 可关闭
+  setTimeout(function() {
+    amountBackfill.bootstrapAmount();
+  }, 3000);
 });
 
 // WebSocket 升级必须挂在真正的 http.Server 上 —— 只 mount 路由是不够的。

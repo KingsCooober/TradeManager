@@ -10,6 +10,13 @@ echo "[deploy] 停止旧服务..."
 pkill -f 'node /var/www/trademanager/server/server.js' 2>/dev/null || true
 sleep 1
 
+# 成交额历史回填：market_history.amount_* 若为 0/NULL，会被前端百分位当成
+# 「历史最低样本」，把当天的估值温度分位从真实值抬高（线上曾因此 P68 显示成 P87）。
+# 这里在重启前跑一次全量校验式回填：无缺口时秒退，有缺口才联网补。
+# 失败不阻断部署（server.js 启动时和 history 接口还会各自动重试一次）。
+echo "[deploy] 校验并回填成交额历史..."
+node backfill-amount.js 2020-01-01 || echo "[deploy] ⚠ 成交额回填失败，继续部署（服务启动后会重试）"
+
 echo "[deploy] 启动新服务..."
 # JWT 密钥：优先用环境变量（多机部署/需要共用时在服务器上导出 JWT_SECRET）。
 # 未设置时 server/auth.js 会在 server/.jwt-secret 生成并持久化一份本机专用密钥，
