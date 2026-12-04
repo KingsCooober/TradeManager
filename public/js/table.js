@@ -640,6 +640,31 @@ function bindTradeTableDelegation() {
   });
 }
 
+// ===== 交易表格折叠/展开（点击「交易记录」标题） =====
+function toggleTradeTableCollapse() {
+  var wrap = document.querySelector('.trade-card .table-wrap');
+  var arrow = document.getElementById('tradeCollapseArrow');
+  if (!wrap) return;
+  var collapsed = wrap.style.display === 'none';
+  wrap.style.display = collapsed ? '' : 'none';
+  if (arrow) arrow.style.transform = collapsed ? '' : 'rotate(-90deg)';
+  try {
+    localStorage.setItem('tradeTableCollapsed', collapsed ? '0' : '1');
+  } catch (e) { /* 存储不可用时忽略 */ }
+}
+
+// 页面加载时恢复上次的折叠状态
+(function restoreTradeTableCollapse() {
+  try {
+    if (localStorage.getItem('tradeTableCollapsed') === '1') {
+      var wrap = document.querySelector('.trade-card .table-wrap');
+      var arrow = document.getElementById('tradeCollapseArrow');
+      if (wrap) wrap.style.display = 'none';
+      if (arrow) arrow.style.transform = 'rotate(-90deg)';
+    }
+  } catch (e) { /* 存储不可用时忽略 */ }
+})();
+
 // ===== 表格列显示切换 =====
 function toggleTableColumns() {
   var table = document.getElementById('tradeTable');

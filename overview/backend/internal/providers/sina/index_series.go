@@ -16,11 +16,13 @@ import (
 // 基准指数（交易所异常波动口径）在新浪的代码映射。
 // 主板用「A 股指数」而不是上证指数/深证成指：交易所算偏离值的分母
 // 是 A 股指数，成分不同会让深市标的的偏离值与公告对不上。
-var sinaIndexSymbols = map[string]struct {
+type sinaIndexSymbol = struct {
 	symbol string
 	name   string
-}{
-	"sse":          {"sh000001", "上证指数"},
+}
+
+var sinaIndexSymbols = map[string]sinaIndexSymbol{
+	"aEqual":       {"sh000001", "全A等权"},
 	"sse_a":        {"sh000003", "上证A股指数"},
 	"szse":         {"sz399001", "深证成指"},
 	"szse_a":       {"sz399107", "深证A股指数"},
@@ -33,8 +35,18 @@ var sinaIndexSymbols = map[string]struct {
 // MarketIndexSeries 是指数日线的新浪通道：东方财富与腾讯都不可用时兜底，
 // 免得偏离值计算因为单一上游抖动整块失效。
 func (c *Client) MarketIndexSeries(ctx context.Context, id string, period string, limit int) (foundation.MarketIndexSeries, error) {
-	definition, ok := sinaIndexSymbols[strings.ToLower(strings.TrimSpace(id))]
-	if !ok {
+	// aEqual 带大写 E，不能整体转小写后精确匹配，逐项大小写不敏感比较。
+	var definition sinaIndexSymbol
+	{
+		trimmed := strings.TrimSpace(id)
+		for key, value := range sinaIndexSymbols {
+			if strings.EqualFold(key, trimmed) {
+				definition = value
+				break
+			}
+		}
+	}
+	if definition.symbol == "" {
 		return foundation.MarketIndexSeries{}, fmt.Errorf("unsupported index %q", id)
 	}
 	scale := sinaKLineScale(period)

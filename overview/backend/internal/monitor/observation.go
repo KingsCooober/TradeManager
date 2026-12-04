@@ -49,7 +49,7 @@ type MarketStats struct {
 	HaveIndexes    bool
 	IndexChangePct float64
 	// Indexes 是主要宽基指数的当日涨跌，供监控台「今日市场」并列展示。
-	// IndexChangePct 仍是上证指数，大盘规则沿用它，语义不变。
+	// IndexChangePct 仍是全A等权，大盘规则沿用它，语义不变。
 	Indexes      []IndexQuote
 	HaveBreadth  bool
 	UpCount      int

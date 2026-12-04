@@ -817,16 +817,16 @@ func (e *Engine) marketStats(ctx context.Context, rows []foundation.MarketSnapsh
 			stats.Indexes = append(stats.Indexes, quote)
 		}
 	}
-	if closes, ok := e.indexCloses(ctx, "sse", now); ok {
+	if closes, ok := e.indexCloses(ctx, "aEqual", now); ok {
 		stats.IndexChangePct = indexChangePct(closes)
 		stats.HaveIndexes = true
 	}
 	return stats
 }
 
-// monitorIndexQuotes 是「今日市场」并列展示的顺序：沪、深、创业板、科创板。
+// monitorIndexQuotes 是「今日市场」并列展示的顺序：全A等权、深、创业板、科创板。
 var monitorIndexQuotes = []IndexQuote{
-	{ID: "sse", Name: "上证指数"},
+	{ID: "aEqual", Name: "全A等权"},
 	{ID: "szse", Name: "深证成指"},
 	{ID: "chinext", Name: "创业板指"},
 	{ID: "star50", Name: "科创50"},

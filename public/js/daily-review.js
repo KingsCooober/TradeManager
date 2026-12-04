@@ -5,7 +5,10 @@
 // 缓存分组：drMarketData / drHistoryData 及对应的 LoadTime / LoadPromise（资金面/情绪面已下线）
 
 var DR_INDICES = [
-  { key: 'sh',     name: '上证指数' },
+  // key 保持 'sh' 兼容历史复盘数据；名称改为全A等权，
+  // 数据通道沿用 sh000001（等权指数暂无免费稳定源，先用上证代理，
+  // 东财 Choice 800008 的批量接口在服务器出口被风控，仅 stock/get 单查可用）。
+  { key: 'sh',     name: '全A等权' },
   { key: 'zza500', name: '中证A500' },
   { key: 'cyb50',  name: '创业板50' },
   { key: 'kc50',   name: '科创50' }
@@ -75,6 +78,8 @@ function initDailyReview() {
   // 多维分析 · 行情 + 历史趋势图（资金面/情绪面已下线，数据在历史趋势图中查看）
   loadDRMarketData();
   loadDRHistoryCharts();
+  // 估值温度模块（details 折叠；首次展开时才拉数据，不拖慢首屏）
+  setupDRValuationSection();
 }
 
 // 订阅全局登录/登出事件，修复"未登录状态打开页面后登录"导致复盘不同步的 bug
@@ -634,6 +639,7 @@ function renderDRIndicesMAStatus() {
     // 单个指数的均线状态/MACD状态/价格 vs 5日线/走势判断等指标已在此处隐藏，
     // 用户从 K线本身的形态 + 走势判断，K线图已包含 MA/成交额/MACD 等参考。
     html += '<div class="dr-field dr-field-wide dr-kline-wrap" data-index="' + i + '">';
+    html += '<div class="dr-kline-readout" id="drKlineReadout' + i + '"></div>';
     html += '<div class="dr-kline-container" id="drKline' + i + '"></div>';
     html += '</div>';
 
@@ -1039,6 +1045,356 @@ var drDisplayDays = 60;            // 图表显示天数（默认 60）
 var drHistoryECharts = { margin: null, amount: null, ldd: null, upDown: null };  // ECharts 实例缓存
 var DR_HISTORY_CACHE_TTL = 5 * 60 * 1000; // 5 分钟
 var DR_HISTORY_API_DAYS = 2600;    // 后端最大可查询天数（2020-01-01 至今 ≈ 1700 个交易日，留余量）
+
+// ==================== 估值温度（子模块 B，蛋卷 63 指数 PE/PB 百分位） ====================
+
+// 估值温度颜色：极冷(<10)蓝 → 低估(<30)绿 → 偏低(<50)浅绿 → 合理(<70)橙 → 偏热(<80)红 → 高估(≥80)深红
+function valColor(p) {
+  if (p == null) return '#8e8e93';
+  if (p < 10) return '#32ade6';
+  if (p < 30) return '#30d158';
+  if (p < 50) return '#a3d977';
+  if (p < 70) return '#ff9f0a';
+  if (p < 80) return '#ff453a';
+  return '#d70015';
+}
+
+function valLabel(p) {
+  if (p == null) return { text: '--', color: '#8e8e93' };
+  if (p < 10) return { text: '极冷', color: '#32ade6' };
+  if (p < 30) return { text: '低估', color: '#30d158' };
+  if (p < 50) return { text: '偏低', color: '#a3d977' };
+  if (p < 70) return { text: '合理', color: '#ff9f0a' };
+  if (p < 80) return { text: '偏热', color: '#ff453a' };
+  return { text: '高估', color: '#d70015' };
+}
+
+// 分类映射（蛋卷 63 指数按名称关键词归类；顺序 load：红利 → 海外 → 宽基，保证标普红利先于标普命中）
+var VAL_CATEGORY_RULES = [
+  { cat: 'dividend',  keys: ['红利', '股息', '价值', '基本面', '央视', '央企', '国企', '标普红利', '50AH优选'] },
+  { cat: 'overseas',  keys: ['标普500', '标普质量', '纳指', '日经', '德国', '法国', '英国', '中概', '恒生', '香港', '中国互联', '海外', '黄金', '原油', '美国', 'MSCI印度'] },
+  { cat: 'broad',     keys: ['沪深300', '中证500', '中证800', '中证1000', '中证2000', '中证全指', '上证50', '科创50', '科创综指', '科创创业', '创业板', '北证', '深证', '上证180', 'A50', '双创', 'MSCI中国', '国证A指', '中证100'] }
+];
+function valCategory(item) {
+  var name = item.name || '';
+  for (var i = 0; i < VAL_CATEGORY_RULES.length; i++) {
+    var rule = VAL_CATEGORY_RULES[i];
+    for (var j = 0; j < rule.keys.length; j++) {
+      if (name.indexOf(rule.keys[j]) >= 0) return rule.cat;
+    }
+  }
+  return 'industry';
+}
+
+// ECharts 懒加载（估值弹窗走势用；daily-review 已有 drawDRKline 场景同名函数则复用）
+var valEchartsLoadPromise = null;
+function loadValEcharts() {
+  if (typeof loadEcharts === 'function') return loadEcharts();  // 复用本文件已有的 CDN 加载器
+  if (window.echarts) return Promise.resolve(window.echarts);
+  if (valEchartsLoadPromise) return valEchartsLoadPromise;
+  valEchartsLoadPromise = new Promise(function (resolve, reject) {
+    var script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js';
+    script.onload = function () { resolve(window.echarts); };
+    script.onerror = function () { valEchartsLoadPromise = null; reject(new Error('ECharts 加载失败（请检查网络）')); };
+    document.head.appendChild(script);
+  });
+  return valEchartsLoadPromise;
+}
+
+// ---------- 数据与状态 ----------
+
+var valData = null;            // { count, updatedAt, items }
+var valActiveCat = 'all';      // 当前分类筛选
+var valModalChartInst = null;  // 详情弹窗 ECharts 实例
+
+// 拉取快照并渲染（force=true 绕过服务器 2h 缓存；只在模块展开时才拉，收起不浪费请求）
+function loadValuation(force) {
+  var wrap = document.getElementById('valTableWrap');
+  if (!wrap) return Promise.resolve(null);
+  if (!force) wrap.innerHTML = '<div class="val-loading">估值数据加载中…（数据源：蛋卷基金指数估值，每日更新）</div>';
+  return authFetch('/api/market/valuation' + (force ? '?force=1' : ''), { method: 'GET' })
+    .then(function (r) {
+      if (!r.ok) throw new Error('接口返回 ' + r.status);
+      return r.json();
+    })
+    .then(function (data) {
+      valData = data;
+      renderValuationThermo();
+      renderValuationTable();
+      return data;
+    })
+    .catch(function (e) {
+      console.warn('[DR] 估值数据加载失败:', e.message);
+      wrap.innerHTML = '<div class="val-loading">加载失败：' + e.message +
+        '（<a href="javascript:void(0)" onclick="loadValuation(true);return false;">重试</a>）</div>';
+      return null;
+    });
+}
+
+// ---------- 全市场温度计 ----------
+
+// 市场温度 = 全部有 PE 百分位的指数取中位数（比均值抗极值；科创50 PE105 不拖偏）
+function renderValuationThermo() {
+  if (!valData || !valData.items) return;
+  var items = valData.items.filter(function (i) { return i.pePct != null; });
+  if (!items.length) return;
+  var pcts = items.map(function (i) { return i.pePct * 100; }).sort(function (a, b) { return a - b; });
+  var midR = Math.round(pcts[Math.floor(pcts.length / 2)]);
+  var color = valColor(midR);
+  var label = valLabel(midR);
+
+  var big = document.getElementById('valMarketTemp');
+  var sub = document.getElementById('valMarketTempLabel');
+  if (big) { big.textContent = midR + '°'; big.style.color = color; }
+  if (sub) {
+    sub.textContent = label.text + ' · ' + items.length + ' 个指数中位';
+    sub.style.color = color;
+  }
+
+  loadValMarketTrendChart(color);
+}
+
+// 温度计右侧迷你历史折线（画沪深300 PE 百分位，全量 2600 行 ≈ 2016 年起；无历史时占位提示）
+function loadValMarketTrendChart(currentColor) {
+  var el = document.getElementById('valThermoChart');
+  if (!el) return;
+  loadValEcharts().then(function (echarts) {
+    return authFetch('/api/market/valuation/history?code=SH000300&days=2600', { method: 'GET' })
+      .then(function (r) { return r.ok ? r.json() : { data: [] }; })
+      .then(function (hist) {
+        if (!el) return;
+        // details 折叠容器刚展开时布局可能未完成，0 尺寸 init 出来的图永远空白——强制重画一次
+        if (el.__inst && el.clientWidth === 0) { try { el.__inst.dispose(); } catch (e) {} el.__inst = null; }
+        if (!el.__inst) el.__inst = echarts.init(el);
+        var chart = el.__inst;
+        if (el.clientWidth === 0) { setTimeout(function () { try { chart.resize(); } catch (e) {} }, 80); }
+        var series = (hist.data || []).map(function (row) {
+          var hit = (row.items || []).find(function (i) { return i.code === 'SH000300'; });
+          return hit && hit.pePct != null ? [row.date, Math.round(hit.pePct * 100)] : null;
+        }).filter(Boolean);
+        chart.clear();
+        chart.setOption({
+          grid: { left: 34, right: 10, top: 14, bottom: 20 },
+          tooltip: {
+            show: series.length > 0,
+            trigger: 'axis',
+            formatter: function (ps) {
+              var p = ps[0];
+              return p.axisValue + '<br/>沪深300 PE 温度：<b style="color:' + valColor(p.value[1]) + '">' + p.value[1] + '°</b>';
+            }
+          },
+          xAxis: {
+            type: 'category',
+            data: series.map(function (d) { return d[0]; }),
+            axisLabel: { fontSize: 10, color: '#8e8e93', formatter: function (v) { return v.slice(5); } },
+            axisLine: { show: false },
+            axisTick: { show: false }
+          },
+          yAxis: {
+            type: 'value', min: 0, max: 100,
+            splitLine: { lineStyle: { color: 'rgba(128,128,128,0.12)' } },
+            axisLabel: { fontSize: 10, color: '#8e8e93', formatter: '{value}°' }
+          },
+          series: [{
+            type: 'line',
+            data: series.map(function (d) { return d[1]; }),
+            showSymbol: false,
+            lineStyle: { color: currentColor, width: 2 },
+            areaStyle: {
+              color: {
+                type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+                colorStops: [
+                  { offset: 0, color: currentColor + '44' },
+                  { offset: 1, color: currentColor + '05' }
+                ]
+              }
+            }
+          }],
+          graphic: series.length === 0 ? [{
+            type: 'text', left: 'center', top: 'middle',
+            style: { text: '百分位历史从 2026-12-01 起积累\n约需 2~4 周形成可见走势', fill: '#8e8e93', fontSize: 12, align: 'center', lineHeight: 20 }
+          }] : []
+        });
+      });
+  }).catch(function (e) {
+    console.warn('[DR] 温度走势加载失败:', e.message);
+  });
+}
+
+// ---------- 主表 ----------
+
+function setupValFilters() {
+  var group = document.getElementById('valFilterGroup');
+  if (!group || group.__bound) return;
+  group.__bound = true;
+  group.addEventListener('click', function (e) {
+    var btn = e.target.closest('.val-filter-btn');
+    if (!btn) return;
+    valActiveCat = btn.dataset.cat || 'all';
+    group.querySelectorAll('.val-filter-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
+    renderValuationTable();
+  });
+}
+
+function renderValuationTable() {
+  var wrap = document.getElementById('valTableWrap');
+  if (!wrap || !valData || !valData.items) return;
+  var items = valData.items.slice();
+  if (valActiveCat !== 'all') {
+    items = items.filter(function (i) { return valCategory(i) === valActiveCat; });
+  }
+  var sortKey = (document.getElementById('valSortSel') || {}).value || 'pePct';
+  if (sortKey === 'name') {
+    items.sort(function (a, b) { return (a.name || '').localeCompare(b.name || '', 'zh-CN'); });
+  } else {
+    var desc = sortKey === 'pePctDesc';
+    var key = desc ? 'pePct' : sortKey.replace(/Desc$/, '');
+    items.sort(function (a, b) {
+      var av = a[key], bv = b[key];
+      if (av == null && bv == null) return 0;
+      if (av == null) return 1;   // 无数据排最后
+      if (bv == null) return -1;
+      return desc ? bv - av : av - bv;
+    });
+  }
+
+  var html = '<div class="val-table-wrap"><table class="val-table"><thead><tr>' +
+    '<th>指数</th><th>代码</th><th>PE</th><th>PE 百分位</th><th>PB</th><th>PB 百分位</th><th>股息率</th><th>蛋卷评级</th><th>温度</th>' +
+    '</tr></thead><tbody>';
+  items.forEach(function (i) {
+    var peP = (i.pePct != null) ? Math.round(i.pePct * 100) : null;
+    var pbP = (i.pbPct != null) ? Math.round(i.pbPct * 100) : null;
+    var label = valLabel(peP);
+    var peColor = valColor(peP);
+    var pbColor = valColor(pbP);
+    var dy = (i.dividendYield != null) ? (i.dividendYield * 100).toFixed(2) + '%' : '--';
+    var evaMap = { low: '低估', mid: '适中', high: '高估' };
+    html += '<tr onclick="openValuationModal(\'' + i.code + '\')">' +
+      '<td class="val-t-name">' + (i.name || '--') + '</td>' +
+      '<td class="val-t-code">' + i.code + '</td>' +
+      '<td>' + (i.pe != null ? i.pe : '--') + '</td>' +
+      '<td><span class="val-t-cell-val" style="color:' + peColor + ';font-weight:600">' + (peP != null ? peP + '%' : '--') +
+        '<span class="val-mini-track"><span class="val-mini-bar" style="width:' + (peP != null ? peP : 0) + '%;background:' + peColor + '"></span></span></span></td>' +
+      '<td>' + (i.pb != null ? i.pb : '--') + '</td>' +
+      '<td><span class="val-t-cell-val" style="color:' + pbColor + '">' + (pbP != null ? pbP + '%' : '--') +
+        '<span class="val-mini-track"><span class="val-mini-bar" style="width:' + (pbP != null ? pbP : 0) + '%;background:' + pbColor + '"></span></span></span></td>' +
+      '<td>' + dy + '</td>' +
+      '<td>' + (evaMap[i.evaType] || '--') + '</td>' +
+      '<td><span class="val-t-label" style="color:' + label.color + ';border-color:' + label.color + '55;background:' + label.color + '18">' + label.text + '</span></td>' +
+      '</tr>';
+  });
+  html += '</tbody></table></div>';
+  wrap.innerHTML = html;
+
+  var upd = document.getElementById('valUpdatedAt');
+  if (upd && valData.updatedAt) {
+    upd.textContent = '数据日期 ' + new Date(valData.updatedAt).toLocaleDateString('zh-CN') + ' · ' + items.length + ' 个指数';
+  }
+}
+
+// ---------- 详情弹窗 ----------
+
+function openValuationModal(code) {
+  if (!valData || !valData.items) return;
+  var item = valData.items.find(function (i) { return i.code === code; });
+  if (!item) return;
+  var mask = document.getElementById('valModalMask');
+  if (!mask) return;
+  mask.classList.add('open');
+  document.getElementById('valModalTitle').textContent = item.name + '（' + item.code + '）';
+
+  var peP = (item.pePct != null) ? Math.round(item.pePct * 100) : null;
+  var pbP = (item.pbPct != null) ? Math.round(item.pbPct * 100) : null;
+  var meta = 'PE <b>' + (item.pe != null ? item.pe : '--') + '</b>（百分位 <b style="color:' + valColor(peP) + '">' + (peP != null ? peP + '%' : '--') + '</b>）· ' +
+    'PB <b>' + (item.pb != null ? item.pb : '--') + '</b>（百分位 <b style="color:' + valColor(pbP) + '">' + (pbP != null ? pbP + '%' : '--') + '</b>）· ' +
+    'ROE ' + (item.roe != null ? (item.roe * 100).toFixed(2) + '%' : '--') + ' · ' +
+    '股息率 ' + (item.dividendYield != null ? (item.dividendYield * 100).toFixed(2) + '%' : '--');
+  document.getElementById('valModalMeta').innerHTML = meta;
+
+  document.getElementById('valModalHint').textContent = '历史序列自 2026-12-01 起积累（蛋卷仅提供当下快照）；数据不足时以占位提示显示。';
+
+  loadValEcharts().then(function (echarts) {
+    return authFetch('/api/market/valuation/history?code=' + encodeURIComponent(code) + '&days=2600', { method: 'GET' })
+      .then(function (r) { return r.ok ? r.json() : { data: [] }; })
+      .then(function (hist) {
+        var rows = (hist.data || []).map(function (row) {
+          var hit = (row.items || []).find(function (i) { return i.code === code; });
+          return hit ? { date: row.date, pePct: hit.pePct, pbPct: hit.pbPct } : null;
+        }).filter(Boolean);
+        var chartEl = document.getElementById('valModalChart');
+        if (valModalChartInst) { valModalChartInst.dispose(); valModalChartInst = null; }
+        valModalChartInst = echarts.init(chartEl);
+        // mask 刚展开时布局可能未完成，0 尺寸兜底 resize
+        setTimeout(function () { try { if (valModalChartInst) valModalChartInst.resize(); } catch (e) {} }, 80);
+        var peSeries = rows.map(function (r) { return r.pePct != null ? [r.date, Math.round(r.pePct * 100)] : null; }).filter(Boolean);
+        var pbSeries = rows.map(function (r) { return r.pbPct != null ? [r.date, Math.round(r.pbPct * 100)] : null; }).filter(Boolean);
+        var dates = rows.map(function (r) { return r.date; });
+        valModalChartInst.setOption({
+          grid: { left: 40, right: 14, top: 30, bottom: 28 },
+          legend: { top: 2, data: ['PE 温度', 'PB 温度'], textStyle: { fontSize: 11, color: '#8e8e93' } },
+          tooltip: {
+            trigger: 'axis',
+            formatter: function (ps) {
+              var out = ps[0].axisValue;
+              ps.forEach(function (p) {
+                out += '<br/>' + p.marker + p.seriesName + '：<b style="color:' + valColor(p.value[1]) + '">' + p.value[1] + '°</b>';
+              });
+              return out;
+            }
+          },
+          xAxis: {
+            type: 'category', data: dates,
+            axisLabel: { fontSize: 10, color: '#8e8e93', formatter: function (v) { return v.slice(5); } }
+          },
+          yAxis: {
+            type: 'value', min: 0, max: 100,
+            splitLine: { lineStyle: { color: 'rgba(128,128,128,0.12)' } },
+            axisLabel: { fontSize: 10, color: '#8e8e93', formatter: '{value}°' }
+          },
+          series: [
+            { name: 'PE 温度', type: 'line', data: peSeries, showSymbol: false, lineStyle: { color: '#3478f6', width: 2 } },
+            { name: 'PB 温度', type: 'line', data: pbSeries, showSymbol: false, lineStyle: { color: '#ab47bc', width: 2 } }
+          ],
+          graphic: rows.length === 0 ? [{
+            type: 'text', left: 'center', top: 'middle',
+            style: { text: '该指数的历史序列还在积累中\n（每日一点，逐步形成走势）', fill: '#8e8e93', fontSize: 13, align: 'center', lineHeight: 22 }
+          }] : []
+        });
+      });
+  }).catch(function (e) {
+    document.getElementById('valModalHint').textContent = '历史序列加载失败：' + e.message;
+  });
+}
+
+function closeValuationModal() {
+  var mask = document.getElementById('valModalMask');
+  if (mask) mask.classList.remove('open');
+  if (valModalChartInst) { valModalChartInst.dispose(); valModalChartInst = null; }
+}
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') closeValuationModal();
+});
+
+// ---------- 模块初始化（懒加载：details 首次展开时才拉数据，不拖慢页面首屏） ----------
+
+function setupDRValuationSection() {
+  var section = document.getElementById('drValuationSection');
+  if (!section || section.__bound) return;
+  section.__bound = true;
+  setupValFilters();
+  section.addEventListener('toggle', function () {
+    if (!section.open) return;
+    // 展开时容器从 display:none 变为可见：已 init 的图必须 resize 一次，否则宽高 0 永远空白
+    var thermoEl = document.getElementById('valThermoChart');
+    if (thermoEl && thermoEl.__inst && typeof thermoEl.__inst.resize === 'function') {
+      try { thermoEl.__inst.resize(); } catch (e) { /* 忽略 */ }
+    }
+    if (!valData) loadValuation(false);
+  });
+  // 默认展开则立即拉
+  if (section.open) loadValuation(false);
+}
 
 // 拉取并渲染历史趋势图（始终拉全量，渲染时按 drDisplayDays 切片）
 function loadDRHistoryCharts(force) {
@@ -1766,12 +2122,11 @@ function drawDRLDDChart(echarts, data) {
   var prevZt = prevIdx >= 0 ? (data[prevIdx].zt_count || 0) : null;
   var prevDate = prevIdx >= 0 ? dates[prevIdx] : '';
 
-  // 柱图 Y 轴：上限 = 堆叠总和最大值 × 1.05；下限 = 堆叠总和最小值 × 0.95（clamp ≥0）
+  // 柱图 Y 轴：上限 = 堆叠总和最大值 × 1.05；下限固定 0（家数不可能为负）
   var _stackSums = ztArr.map(function(z, i) { return (z || 0) + (dtArr[i] || 0); });
   var maxStack = _stackSums.length ? Math.max.apply(null, _stackSums) : 0;
-  var minStack = _stackSums.length ? Math.min.apply(null, _stackSums) : 0;
   var yMax = Math.max(20, Math.ceil(maxStack * 1.05));
-  var yMin = Math.max(0, Math.floor(minStack * 0.95));
+  var yMin = 0;
   var chart = echarts.init(el);
   chart.setOption({
     backgroundColor: 'transparent',
@@ -1924,12 +2279,11 @@ function drawDRUpDownChart(echarts, data) {
   var prevUp = prevIdx >= 0 ? (data[prevIdx].up_count || 0) : null;
   var prevDate = prevIdx >= 0 ? dates[prevIdx] : '';
 
-  // 柱图 Y 轴上限：每个位置堆叠总和的最大值 × 1.05（5% 余量）
+  // 柱图 Y 轴：固定从 0 开始（家数不可能为负，非 0 起点会造成视觉误导）
   var _stackSums2 = upArr.map(function(u, i) { return (u || 0) + (downArr[i] || 0); });
   var maxStack = _stackSums2.length ? Math.max.apply(null, _stackSums2) : 0;
-  var minStack = _stackSums2.length ? Math.min.apply(null, _stackSums2) : 0;
   var yMax = Math.max(100, Math.ceil(maxStack * 1.05));
-  var yMin = Math.max(0, Math.floor(minStack * 0.95));
+  var yMin = 0;
   var chart = echarts.init(el);
   chart.setOption({
     backgroundColor: 'transparent',
@@ -2440,6 +2794,16 @@ function renderDRTrades(dayTrades, holdings) {
   }
 
   container.innerHTML = html;
+
+  // 折叠标题右侧显示汇总（折叠后仍可看到当日交易概况）
+  var collapseHint = document.getElementById('drTradesCollapseHint');
+  if (collapseHint) {
+    var parts = [];
+    if (opens.length > 0) parts.push('开仓 ' + opens.length);
+    if (exits.length > 0) parts.push('出场 ' + exits.length);
+    if (hasHoldings) parts.push('持仓 ' + holdings.length);
+    collapseHint.textContent = parts.length > 0 ? parts.join(' · ') : '';
+  }
 
   // 绑定事件（开仓/平仓/持仓卡片的可编辑字段统一处理）
   container.querySelectorAll('.dr-trade-field').forEach(function(el) {
@@ -3341,8 +3705,17 @@ function loadEcharts() {
   return echartsLoadPromise;
 }
 
+// A 股配色常量（模块级）：涨=红 跌=绿；drawDRKlineChart 内有同名局部副本
+var DR_UP_COLOR    = '#ef476f';
+var DR_DOWN_COLOR  = '#2d9f7f';
+var DR_MA5_COLOR   = '#ffa726';
+var DR_MA10_COLOR  = '#29b6f6';
+var DR_MA20_COLOR  = '#ab47bc';
+
 // 存储已初始化的 ECharts 实例（key: index 序号 → echarts instance）
 var drKlineCharts = {};
+// 每张图的数据引用（供固定 readout 面板按索引取值）
+var drKlineData = {};
 
 // ==================== K 线显示窗口配置 ====================
 // 需求：指数 K 线图固定展示 90 根 K 线，且窗口长度不可缩放（滚轮缩放已禁用），
@@ -3424,6 +3797,51 @@ function renderDRKlineChart(idx, key) {
 }
 
 // 实际绘制 K线图
+// ==================== K 线固定数据面板（替代悬浮 tooltip） ====================
+// 需求：hover 弹窗会遮挡 K 线 → 改为图表上方固定 readout 栏，
+//       hover 时实时刷新，离开后回退显示最新交易日。永不遮挡走势。
+function buildDRKlineReadoutHTML(idx, i) {
+  var data = drKlineData[idx];
+  if (!data || i == null || i < 0) return '';
+  var o = (data.ohlc || [])[i];
+  if (!o) return '';
+
+  var open = o[0], close = o[1], low = o[2], high = o[3];
+  if (open == null || close == null) return '';
+
+  function fmt(v, dec) {
+    if (v == null || isNaN(v)) return '—';
+    return Number(v).toFixed(dec == null ? 2 : dec);
+  }
+  function sign(v) { return (v != null && v > 0) ? '+' : ''; }
+
+  var prevClose = (i > 0 && data.ohlc[i - 1]) ? data.ohlc[i - 1][1] : null;
+  var pct = prevClose ? (close - prevClose) / prevClose * 100 : null;
+  var amp = prevClose ? (high - low) / prevClose * 100 : null;
+  var up  = (pct != null) ? (pct >= 0) : (close >= open);
+  var c   = up ? DR_UP_COLOR : DR_DOWN_COLOR;
+
+  var h = '<span class="dr-ro-date">' + (data.dates[i] || '') + '</span>';
+  h += '<span class="dr-ro-item">开 <b>' + fmt(open) + '</b></span>';
+  h += '<span class="dr-ro-item">高 <b>' + fmt(high) + '</b></span>';
+  h += '<span class="dr-ro-item">低 <b>' + fmt(low) + '</b></span>';
+  h += '<span class="dr-ro-item" style="color:' + c + ';">收 <b>' + fmt(close) + '</b> ' + (pct == null ? '' : sign(pct) + fmt(pct) + '%') + '</span>';
+  h += '<span class="dr-ro-item">振幅 <b>' + (amp == null ? '—' : fmt(amp) + '%') + '</b></span>';
+
+  return h;
+}
+
+// 渲染 readout：i 为 null 时回退最新交易日
+function updateDRKlineReadout(idx, i) {
+  var el = document.getElementById('drKlineReadout' + idx);
+  if (!el) return;
+  var data = drKlineData[idx];
+  if (!data) return;
+  if (i == null || i < 0) i = (data.dates || []).length - 1;
+  var html = buildDRKlineReadoutHTML(idx, i);
+  el.innerHTML = html || '<span class="dr-ro-date">—</span>';
+}
+
 function drawDRKlineChart(echarts, idx, key, data) {
   var container = document.getElementById('drKline' + idx);
   if (!container) return;
@@ -3459,98 +3877,20 @@ function drawDRKlineChart(echarts, idx, key, data) {
       top: 0,
       textStyle: { fontSize: 11, color: '#5c5c70' }
     },
+    // tooltip 机制必须保留（axisPointer 十字线 + updateAxisPointer 事件链依赖它），
+    // 但浮层 DOM 完全隐藏（透明 + visibility:hidden），数据走上方固定 readout 栏，视觉零遮挡
     tooltip: {
+      show: true,
       trigger: 'axis',
       axisPointer: { type: 'cross' },
-      backgroundColor: 'rgba(26, 26, 46, 0.95)',
-      borderColor: '#4361ee',
-      textStyle: { color: '#fff', fontSize: 12 },
-      // 自定义内容：默认 K 线 tooltip 只有开/收/低/高，这里补上「涨跌额 / 涨跌幅 / 振幅 / 成交额」
-      // 涨跌幅 = (收 - 昨收) / 昨收 × 100%；振幅 = (最高 - 最低) / 昨收 × 100%
-      // （昨收 = 前一根 K 线的收盘价，A 股标准的涨跌幅/振幅口径）
-      formatter: function(params) {
-        if (!params || !params.length) return '';
-        var i = params[0].dataIndex;
-        var o = (data.ohlc || [])[i];
-        if (!o) return '';
-        var open = o[0], close = o[1], low = o[2], high = o[3];
-        if (open == null || close == null) return '';
-
-        // 数值格式化（null / 缺失 → 破折号）
-        function fmt(v, dec) {
-          if (v == null || isNaN(v)) return '—';
-          return Number(v).toFixed(dec == null ? 2 : dec);
-        }
-        function sign(v) { return (v != null && v > 0) ? '+' : ''; }
-
-        var prevClose = (i > 0 && data.ohlc[i - 1]) ? data.ohlc[i - 1][1] : null;
-        var pct = prevClose ? (close - prevClose) / prevClose * 100 : null;
-        var chg = prevClose ? close - prevClose : null;
-        var amp = prevClose ? (high - low) / prevClose * 100 : null;
-        var up  = (pct != null) ? (pct >= 0) : (close >= open);
-        var c   = up ? UP_COLOR : DOWN_COLOR;
-
-        var LBL = 'color:#94a3b8;padding-right:8px;';
-        var VAL = 'text-align:right;font-variant-numeric:tabular-nums;';
-        var GAP = 'padding:0 6px 0 14px;';
-
-        var h = '<div style="font-size:12px;line-height:1.75;">';
-        h += '<div style="font-weight:700;margin-bottom:4px;">' + (data.dates[i] || '') + '</div>';
-        h += '<table style="border-collapse:collapse;font-size:12px;">';
-        h += '<tr><td style="' + LBL + '">开盘</td><td style="' + VAL + '">' + fmt(open) + '</td>' +
-             '<td style="' + LBL + GAP + '">最高</td><td style="' + VAL + '">' + fmt(high) + '</td></tr>';
-        h += '<tr><td style="' + LBL + '">收盘</td><td style="' + VAL + 'color:' + c + ';font-weight:700;">' + fmt(close) + '</td>' +
-             '<td style="' + LBL + GAP + '">最低</td><td style="' + VAL + '">' + fmt(low) + '</td></tr>';
-        h += '</table>';
-
-        // 涨跌 / 涨幅 / 振幅 / 成交额
-        h += '<div style="margin-top:5px;padding-top:5px;border-top:1px solid rgba(255,255,255,0.15);">';
-        h += '<table style="border-collapse:collapse;font-size:12px;">';
-        h += '<tr><td style="' + LBL + '">涨跌</td><td style="' + VAL + 'color:' + c + ';">' +
-             (pct == null ? '—' : sign(chg) + fmt(chg)) + '</td>' +
-             '<td style="' + LBL + GAP + '">涨幅</td><td style="' + VAL + 'color:' + c + ';font-weight:700;">' +
-             (pct == null ? '—' : sign(pct) + fmt(pct) + '%') + '</td></tr>';
-        h += '<tr><td style="' + LBL + '">振幅</td><td style="' + VAL + '">' +
-             (amp == null ? '—' : fmt(amp) + '%') + '</td>' +
-             '<td style="' + LBL + GAP + '">成交量</td><td style="' + VAL + '">' +
-             (function () {
-               // ★ 后端 volumes 已是「手」（实际手数），不再 /10000 转亿手
-               //   （旧代码把它当成交额除以 1e4 显示成"亿"，口径本来就是错的）
-               var v = Math.round(((data.volumes || [])[i]) || 0);
-               return v > 0 ? v.toLocaleString('zh-CN') + ' 手' : '—';
-             })() + '</td></tr>';
-        h += '</table></div>';
-
-        // MA / DIF / DEA / MACD —— 跟随图例开关：只显示当前可见的指标
-        var vis = {};
-        params.forEach(function(p) { vis[p.seriesName] = true; });
-        var rows = [];
-        if (vis['MA5'])  rows.push(['MA5',  (data.ma5  || [])[i], MA5_COLOR]);
-        if (vis['MA10']) rows.push(['MA10', (data.ma10 || [])[i], MA10_COLOR]);
-        if (vis['MA20']) rows.push(['MA20', (data.ma20 || [])[i], MA20_COLOR]);
-        if (vis['DIF'])  rows.push(['DIF',  (data.macd && data.macd.dif  || [])[i], '#ffa726']);
-        if (vis['DEA'])  rows.push(['DEA',  (data.macd && data.macd.dea  || [])[i], '#29b6f6']);
-        if (vis['MACD']) rows.push(['MACD', (data.macd && data.macd.macd || [])[i], null]);
-        if (rows.length) {
-          h += '<div style="margin-top:5px;padding-top:5px;border-top:1px solid rgba(255,255,255,0.15);">';
-          h += '<table style="border-collapse:collapse;font-size:12px;">';
-          for (var r = 0; r < rows.length; r += 2) {
-            h += '<tr>';
-            for (var q = 0; q < 2; q++) {
-              var it = rows[r + q];
-              if (!it) continue;
-              var st = it[2] ? 'color:' + it[2] + ';' : LBL;
-              h += '<td style="' + st + (q === 1 ? 'padding-left:14px;' : '') + '">' + it[0] + '</td>' +
-                   '<td style="' + VAL + '">' + fmt(it[1]) + '</td>';
-            }
-            h += '</tr>';
-          }
-          h += '</table></div>';
-        }
-        h += '</div>';
-        return h;
-      }
+      backgroundColor: 'rgba(0,0,0,0)',
+      borderWidth: 0,
+      padding: 0,
+      textStyle: { color: 'rgba(0,0,0,0)' },
+      formatter: function () { return ' '; },
+      extraCssText: 'visibility:hidden;box-shadow:none;'
     },
+
     axisPointer: {
       link: [{ xAxisIndex: 'all' }],
       label: { backgroundColor: '#4361ee' }
@@ -3622,6 +3962,18 @@ function drawDRKlineChart(echarts, idx, key, data) {
       }
     ]
   });
+
+  // 固定数据面板：保存数据引用 + 监听十字线移动 + 图例联动后刷新可见指标
+  drKlineData[idx] = data;
+  chart.on('updateAxisPointer', function(ev) {
+    var info = ev && ev.axesInfo && ev.axesInfo.length ? ev.axesInfo[0] : null;
+    var i = info ? info.value : null;
+    // category 轴 value 是索引；越界/未 hover 时回退最新交易日
+    updateDRKlineReadout(idx, (typeof i === 'number' && i >= 0 && i < data.dates.length) ? Math.round(i) : null);
+  });
+  chart.getZr().on('mouseout', function() { updateDRKlineReadout(idx, null); });
+  chart.on('legendselectchanged', function() { updateDRKlineReadout(idx, null); });
+  updateDRKlineReadout(idx, null);   // 初始显示最新交易日
 
   // 4 图图例联动：绑定同步事件，并套用已有的全局开关状态
   setupDRKlineLegendSync(chart, idx);

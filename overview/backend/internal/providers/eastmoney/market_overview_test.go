@@ -13,7 +13,7 @@ func TestMarketOverviewProvidersParsePrimarySources(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/qt/ulist.np/get":
-			_, _ = w.Write([]byte(`{"rc":0,"data":{"diff":[{"f12":"000001","f13":1,"f14":"上证指数","f2":3456.7,"f3":1.25,"f4":42.6,"f124":1786410000},{"f12":"HSI","f13":100,"f14":"恒生指数","f2":25000,"f3":-0.5,"f4":-120,"f124":1786410000}]}}`))
+			_, _ = w.Write([]byte(`{"rc":0,"data":{"diff":[{"f12":"800008","f13":47,"f14":"东方财富全A(沪深)等权","f2":3456.7,"f3":1.25,"f4":42.6,"f124":1786410000},{"f12":"HSI","f13":100,"f14":"恒生指数","f2":25000,"f3":-0.5,"f4":-120,"f124":1786410000}]}}`))
 		case "/api/qt/stock/kline/get":
 			_, _ = w.Write([]byte(`{"rc":0,"data":{"klines":["2026-08-10,3400,3420,3430,3390,100,200,1.1,0.58,10,0.8","2026-08-11,3420,3450,3460,3410,120,240,1.4,0.88,12,0.9"]}}`))
 		case "/api/qt/clist/get":
@@ -56,10 +56,10 @@ func TestMarketOverviewProvidersParsePrimarySources(t *testing.T) {
 	ctx := context.Background()
 
 	indexes, meta, err := client.MarketIndexes(ctx, "global")
-	if err != nil || len(indexes) != 2 || indexes[0].ID != "sse" || indexes[1].ID != "hsi" || meta.Source != "eastmoney:index" {
+	if err != nil || len(indexes) != 2 || indexes[0].ID != "aEqual" || indexes[1].ID != "hsi" || meta.Source != "eastmoney:index" {
 		t.Fatalf("indexes=%+v meta=%+v err=%v", indexes, meta, err)
 	}
-	series, err := client.MarketIndexSeries(ctx, "sse", "day", 2)
+	series, err := client.MarketIndexSeries(ctx, "aEqual", "day", 2)
 	if err != nil || len(series.Lines) != 2 || series.Index.Price != 3450 || series.Lines[1].ChangePercent != 0.88 {
 		t.Fatalf("series=%+v err=%v", series, err)
 	}

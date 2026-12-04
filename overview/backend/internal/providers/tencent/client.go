@@ -78,7 +78,7 @@ type indexDefinition struct {
 }
 
 var indexCatalog = []indexDefinition{
-	{ID: "sse", QuoteKey: "s_sh000001", KLineKey: "sh000001", Code: "000001", Name: "上证指数", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
+	{ID: "aEqual", QuoteKey: "s_sh000001", KLineKey: "sh000001", Code: "000001", Name: "全A等权", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "szse", QuoteKey: "s_sz399001", KLineKey: "sz399001", Code: "399001", Name: "深证成指", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "chinext", QuoteKey: "s_sz399006", KLineKey: "sz399006", Code: "399006", Name: "创业板指", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "csi300", QuoteKey: "s_sh000300", KLineKey: "sh000300", Code: "000300", Name: "沪深300", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
@@ -121,7 +121,7 @@ func (c *Client) MarketIndexes(ctx context.Context, scope string) ([]foundation.
 		tradeTime := parseTencentTradeTime(fieldAt(fields, 30))
 		change, changePercent := tencentChange(fields, strings.HasPrefix(definition.QuoteKey, "s_"))
 		items = append(items, foundation.MarketIndexSnapshot{
-			ID: definition.ID, SecID: definition.QuoteKey, Code: firstString(fieldAt(fields, 2), definition.Code), Name: firstString(fieldAt(fields, 1), definition.Name),
+			ID: definition.ID, SecID: definition.QuoteKey, Code: firstString(definition.Code, fieldAt(fields, 2)), Name: firstString(definition.Name, fieldAt(fields, 1)),
 			Region: definition.Region, Market: definition.Market, Currency: definition.Currency, Price: parseFloat(fieldAt(fields, 3)), Change: change, ChangePercent: changePercent,
 			TradeTime: tradeTime, Status: tencentMarketStatus(definition.Market, tradeTime, time.Now()), Meta: meta,
 		})
@@ -279,7 +279,7 @@ func tencentMarketStatus(_ string, tradeTime time.Time, now time.Time) string {
 
 func findIndex(id string) (indexDefinition, bool) {
 	for _, item := range indexCatalog {
-		if item.ID == strings.ToLower(strings.TrimSpace(id)) {
+		if strings.EqualFold(item.ID, strings.TrimSpace(id)) {
 			return item, true
 		}
 	}

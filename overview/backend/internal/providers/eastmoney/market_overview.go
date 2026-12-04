@@ -32,12 +32,13 @@ type marketIndexDefinition struct {
 //	所以亚太（日经/韩国/台湾/新加坡/印度/澳洲）、美洲（美/加/巴西）、欧洲（英/德/法）全部标 Core。
 //	secid 全部实测过 ulist.np 快照与 stock/kline 日线两条链路（2026-11）。
 var marketIndexCatalog = []marketIndexDefinition{
-	{ID: "sse", SecID: "1.000001", Name: "上证指数", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
+	{ID: "aEqual", SecID: "47.800008", Name: "全A等权", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "szse", SecID: "0.399001", Name: "深证成指", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "chinext", SecID: "0.399006", Name: "创业板指", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "csi300", SecID: "1.000300", Name: "沪深300", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "sse50", SecID: "1.000016", Name: "上证50", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "csi1000", SecID: "1.000852", Name: "中证1000", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
+	{ID: "aEqual", SecID: "47.800008", Name: "全A等权", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "star50", SecID: "1.000688", Name: "科创50", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
 	{ID: "hsi", SecID: "100.HSI", Name: "恒生指数", Region: "中国香港", Market: "HK", Currency: "HKD", Core: true},
 	{ID: "nikkei", SecID: "100.N225", Name: "日经225", Region: "亚太", Market: "JP", Currency: "JPY", Core: true},
@@ -205,7 +206,7 @@ func (c *Client) fetchIndexQuotes(ctx context.Context, secids []string, definiti
 		}
 		tradeTime := time.Unix(int64(asFloat(raw["f124"])), 0)
 		items = append(items, foundation.MarketIndexSnapshot{
-			ID: definition.ID, SecID: definition.SecID, Code: asString(raw["f12"]), Name: firstString(asString(raw["f14"]), definition.Name),
+			ID: definition.ID, SecID: definition.SecID, Code: asString(raw["f12"]), Name: firstString(definition.Name, asString(raw["f14"])),
 			Region: definition.Region, Market: definition.Market, Currency: definition.Currency,
 			Price: asFloat(raw["f2"]), ChangePercent: asFloat(raw["f3"]), Change: asFloat(raw["f4"]), TradeTime: tradeTime,
 			Status: indexStatus(tradeTime, time.Now()), Meta: meta,
@@ -1170,7 +1171,7 @@ func standardListParams(limit int) url.Values {
 func findMarketIndex(id string) (marketIndexDefinition, bool) {
 	normalized := strings.ToLower(strings.TrimSpace(id))
 	for _, item := range marketIndexCatalog {
-		if item.ID == normalized {
+		if strings.EqualFold(item.ID, normalized) {
 			return item, true
 		}
 	}

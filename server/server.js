@@ -26,6 +26,9 @@ const marketSentiment = require('./market-sentiment');
 const marketHistory = require('./market-history');
 // 成交额历史回补（成交额缺失会让 0 混进百分位样本，把估值温度整体抬高，见下方 history 接口）
 const amountBackfill = require('./backfill-amount');
+// 指数估值快照（蛋卷基金指数估值：PE/PB/百分位/评级，落 valuation_history 表）
+const marketValuation = require('./market-valuation');
+marketValuation.initValuationTable();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -1180,6 +1183,38 @@ function triggerAmountBackfill() {
       amountBackfillRunning = false;
     });
 }
+// 指数估值快照（蛋卷基金指数估值，63 指数 PE/PB/百分位/评级）
+// 入参：force=1 绕过 2h 内存缓存强制重拉；进入时顺带落库当日快照（积累历史序列）
+app.get('/api/market/valuation', auth.authMiddleware, async (req, res) => {
+  try {
+    const force = req.query.force === '1';
+    const snapshot = await marketValuation.getValuationSnapshot(force);
+    // 落库失败不影响读取（历史序列在每日首次访问时逐步积累）
+    marketValuation.recordValuationSnapshot(snapshot)
+      .catch(e => console.warn('[market] valuation 落库失败:', e.message));
+    res.json(snapshot);
+  } catch (e) {
+    console.error('[market] getValuationSnapshot 失败:', e.message);
+    res.status(502).json({ error: '估值数据获取失败: ' + e.message });
+  }
+});
+
+// 单指数估值历史序列（PE/PB 百分位走势）
+// 入参：code = 蛋卷指数代码（SH000300/SZ399006/...），days = 最近 N 行（默认 365）
+app.get('/api/market/valuation/history', auth.authMiddleware, async (req, res) => {
+  const code = String(req.query.code || '').trim();
+  if (!/^[A-Za-z0-9]{4,20}$/.test(code)) {
+    return res.status(400).json({ error: 'code 格式错误，应为蛋卷指数代码如 SH000300' });
+  }
+  const days = Math.min(Math.max(parseInt(req.query.days) || 365, 1), 2600);
+  try {
+    const trend = await marketValuation.getIndexTrend(code, days);
+    res.json({ code: code, days: days, count: trend.length, data: trend });
+  } catch (e) {
+    console.error('[market] getIndexTrend 失败:', e.message);
+    res.status(500).json({ error: '估值历史获取失败: ' + e.message });
+  }
+});
 
 // 单只指数 K线完整快照（含 MA5/10/20 + MACD(12,26,9) + 成交额）
 // 入参：code = sh|zza500|cyb50|kc50，count = 30~1500（默认 120）

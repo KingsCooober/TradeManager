@@ -237,6 +237,19 @@
   outline-offset: -2px;
 }
 
+/* 可折叠 section 的展开/收起箭头（details/summary 原生标记，靠最右） */
+.dr-section--collapsible > summary.dr-section-header::after {
+  content: '▾';
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 18px;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+.dr-section--collapsible[open] > summary.dr-section-header::after {
+  transform: rotate(180deg);
+}
+
 .dr-section-header-right {
   margin-left: auto;
   display: flex;
@@ -1308,6 +1321,25 @@
 .dr-pos-tag-min { background: rgba(239, 71, 111, 0.14); color: var(--color-red); }
 .dr-pos-tag-empty { background: rgba(239, 71, 111, 0.22); color: var(--color-red); font-weight: 600; }
 
+/* K线固定数据面板（替代悬浮 tooltip，永不遮挡走势）：无框、单行、贴图顶部，视觉上属于图表 */
+.dr-kline-readout {
+  display: flex;
+  align-items: center;
+  gap: 3px 10px;
+  padding: 0 8px;
+  margin-bottom: 2px;
+  min-height: 18px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.dr-kline-readout .dr-ro-date { font-weight: 700; color: var(--text-primary); margin-right: 4px; }
+.dr-kline-readout .dr-ro-item b { font-weight: 600; color: var(--text-primary); }
+.dr-kline-readout .dr-ro-item { color: var(--text-secondary); }
+
 /* K线图区域（默认全部展开） */
 .dr-kline-wrap {
   margin-top: 8px;
@@ -2031,4 +2063,276 @@
   .dr-controlbar .bt-group {
     width: 100%;
   }
+}
+
+
+/* ==================== 估值温度（子模块 B，蛋卷 63 指数，可折叠 details） ==================== */
+
+/* 折叠 header 融合 subsection 视觉：左侧蓝色竖条继承 */
+.dr-subsection-val-header h3 {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-blue, #3478f6);
+  letter-spacing: 0.3px;
+}
+.dr-subsection-val .dr-section-body {
+  padding-top: 4px;
+}
+
+/* --- 全市场温度计 --- */
+.val-thermo-card {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 10px 4px 14px;
+  border-bottom: 1px solid var(--border-light, rgba(128, 128, 128, 0.14));
+  margin-bottom: 10px;
+}
+.val-thermo-left {
+  min-width: 190px;
+}
+.val-thermo-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary, #7f8c8d);
+  margin-bottom: 4px;
+}
+.val-thermo-big {
+  font-size: 40px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  color: var(--text-primary, #1c1c1e);
+}
+.val-thermo-sub {
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 3px;
+}
+.val-thermo-right {
+  flex: 1;
+  min-width: 0;
+  height: 110px;
+}
+
+/* --- 工具栏（分类筛选 + 排序） --- */
+.val-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.val-filter-group {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.val-filter-btn {
+  border: 1px solid var(--border-light, rgba(128, 128, 128, 0.25));
+  background: transparent;
+  color: var(--text-secondary, #7f8c8d);
+  font-size: 12px;
+  padding: 3px 11px;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.val-filter-btn:hover {
+  color: var(--text-primary, #1c1c1e);
+}
+.val-filter-btn.active {
+  background: var(--color-blue, #3478f6);
+  border-color: var(--color-blue, #3478f6);
+  color: #fff;
+}
+.val-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.val-sort-label {
+  font-size: 12px;
+  color: var(--text-secondary, #7f8c8d);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.val-sort-label select {
+  font-size: 12px;
+  padding: 3px 6px;
+  border: 1px solid var(--border-light, rgba(128, 128, 128, 0.25));
+  border-radius: 6px;
+  background: var(--bg-card, #fff);
+  color: var(--text-primary, #1c1c1e);
+}
+.val-updated {
+  font-size: 11px;
+  color: var(--text-secondary, #7f8c8d);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- 主表 --- */
+.val-loading {
+  padding: 26px 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-secondary, #7f8c8d);
+}
+.val-loading a {
+  color: var(--color-blue, #3478f6);
+}
+.val-table-wrap {
+  overflow-x: auto;
+}
+.val-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.val-table th {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary, #7f8c8d);
+  text-align: right;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-light, rgba(128, 128, 128, 0.2));
+  white-space: nowrap;
+}
+.val-table th:first-child,
+.val-table th:nth-child(2) {
+  text-align: left;
+}
+.val-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-light, rgba(128, 128, 128, 0.08));
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.val-table td:first-child,
+.val-table td:nth-child(2) {
+  text-align: left;
+}
+.val-table tbody tr {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.val-table tbody tr:hover {
+  background: var(--bg-subtle, rgba(128, 128, 128, 0.07));
+}
+.val-t-name {
+  font-weight: 500;
+  color: var(--text-primary, #1c1c1e);
+}
+.val-t-code {
+  font-size: 10px;
+  color: var(--text-secondary, #7f8c8d);
+}
+.val-t-cell-val {
+  position: relative;
+  display: inline-block;
+  min-width: 64px;
+}
+.val-mini-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--fill-secondary, rgba(128, 128, 128, 0.15));
+  overflow: hidden;
+}
+.val-mini-bar {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+}
+.val-t-label {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+
+/* --- 脚注 --- */
+.val-footnote {
+  font-size: 11px;
+  color: var(--text-secondary, #7f8c8d);
+  padding: 8px 2px 0;
+}
+
+/* --- 详情弹窗 --- */
+.val-modal-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+}
+.val-modal-mask.open {
+  display: flex;
+}
+.val-modal {
+  background: var(--bg-card, #fff);
+  border-radius: 14px;
+  width: min(680px, 100%);
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 18px 22px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25);
+}
+.val-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.val-modal-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-primary, #1c1c1e);
+}
+.val-modal-close {
+  border: none;
+  background: transparent;
+  font-size: 16px;
+  color: var(--text-secondary, #7f8c8d);
+  cursor: pointer;
+  padding: 4px 8px;
+}
+.val-modal-meta {
+  font-size: 12px;
+  color: var(--text-secondary, #7f8c8d);
+  line-height: 1.7;
+  margin-bottom: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.val-modal-chart {
+  width: 100%;
+  height: 300px;
+}
+.val-modal-hint {
+  font-size: 11px;
+  color: var(--text-secondary, #7f8c8d);
+  margin-top: 6px;
+  line-height: 1.6;
+}
+
+/* --- 移动端 --- */
+@media (max-width: 640px) {
+  .val-thermo-card { flex-direction: column; align-items: stretch; gap: 6px; }
+  .val-thermo-right { height: 90px; }
+  .val-thermo-left { min-width: 0; }
+  .val-thermo-big { font-size: 32px; }
+  .val-table th, .val-table td { padding: 5px 5px; }
+  .val-modal { padding: 14px 16px; }
 }
