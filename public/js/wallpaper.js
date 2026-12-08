@@ -13,7 +13,8 @@
   var CLOUD_COLLECTION = 'wallpaper';
   var CLOUD_ITEM_ID = 'current';
   var PUSH_DEBOUNCE_MS = 800;
-  var DEFAULTS = { preset: 'default', dim: 0.25, blur: 0, glass: false };
+  // glassAlpha = 卡片不透明度（0.15 很透 ~ 1 不透明），透明度滑杆显示的是 1-glassAlpha
+  var DEFAULTS = { preset: 'default', dim: 0.25, blur: 0, glass: false, glassAlpha: 0.74 };
 
   // 内置壁纸。theme-image 按明暗主题取不同图片；gradient / solid 用纯 CSS。
   var PRESETS = [
@@ -82,6 +83,7 @@
       dim: clampNumber(raw.dim, 0, 0.75, DEFAULTS.dim),
       blur: clampNumber(raw.blur, 0, 24, DEFAULTS.blur),
       glass: !!raw.glass,
+      glassAlpha: clampNumber(raw.glassAlpha, 0.15, 1, DEFAULTS.glassAlpha),
       // ts = 最后一次修改时间（毫秒）。本地与云端各存一份，用来判断以谁为准。
       ts: clampNumber(raw.ts, 0, 1e15, 0)
     };
@@ -157,6 +159,8 @@
 
     root.setAttribute('data-wallpaper', enabled ? 'on' : 'off');
     root.setAttribute('data-wallpaper-glass', cfg.glass ? 'on' : 'off');
+    // 卡片/顶栏的不透明度：玻璃模式下的所有 rgba 都读这个变量，滑杆直接改它
+    setVar(root, '--aw-glass-alpha', String(cfg.glassAlpha));
 
     if (enabled) {
       setVar(root, '--aw-image', resolveImage(preset));
@@ -240,6 +244,7 @@
       dim: cfg.dim,
       blur: cfg.blur,
       glass: cfg.glass,
+      glassAlpha: cfg.glassAlpha,
       ts: cfg.ts || Date.now()
     };
     if (cfg.preset === 'custom') {
@@ -409,6 +414,7 @@
     var dimInput = document.getElementById('awDim');
     var blurInput = document.getElementById('awBlur');
     var glassInput = document.getElementById('awGlass');
+    var alphaInput = document.getElementById('awGlassAlpha');
     if (dimInput) {
       dimInput.value = String(Math.round(cfg.dim * 100));
       document.getElementById('awDimVal').textContent = Math.round(cfg.dim * 100) + '%';
@@ -418,6 +424,13 @@
       document.getElementById('awBlurVal').textContent = Math.round(cfg.blur) + 'px';
     }
     if (glassInput) glassInput.checked = cfg.glass;
+    if (alphaInput) {
+      // 滑杆显示"透明度"：数值越大越透，所以取 1 - 不透明度
+      var transparency = Math.round((1 - cfg.glassAlpha) * 100);
+      alphaInput.value = String(transparency);
+      alphaInput.disabled = !cfg.glass;
+      document.getElementById('awGlassAlphaVal').textContent = transparency + '%';
+    }
   }
 
   function wallpaperMsg(text, kind) {
@@ -535,8 +548,14 @@
         '<div class="aw-row aw-switch-row">' +
           '<label for="awGlass">卡片半透明</label>' +
           '<label class="aw-switch"><input type="checkbox" id="awGlass"><span></span></label>' +
-          '<span class="aw-hint">开启后卡片更通透，适合浅色壁纸</span>' +
+          '<span class="aw-hint">顶栏与卡片一起变通透</span>' +
         '</div>' +
+        '<div class="aw-row aw-sub-row">' +
+          '<label for="awGlassAlpha">卡片透明度</label>' +
+          '<input id="awGlassAlpha" type="range" min="0" max="85" step="1">' +
+          '<output id="awGlassAlphaVal">26%</output>' +
+        '</div>' +
+        '<p class="aw-hint aw-hint-block">数值越大越透，壁纸越明显；0% 为完全不透明。需先开启“卡片半透明”。</p>' +
         '<div class="aw-msg" id="awMsg"></div>' +
         '<div class="aw-actions">' +
           '<button type="button" class="btn btn-sm btn-ghost" id="awReset">恢复默认</button>' +
@@ -572,6 +591,13 @@
     });
     document.getElementById('awGlass').addEventListener('change', function (event) {
       saveAndApply({ glass: !!event.target.checked });
+      syncControls();
+      updatePreview();
+    });
+    document.getElementById('awGlassAlpha').addEventListener('input', function (event) {
+      var transparency = clampNumber(Number(event.target.value) / 100, 0, 0.85, 1 - DEFAULTS.glassAlpha);
+      document.getElementById('awGlassAlphaVal').textContent = Math.round(transparency * 100) + '%';
+      saveAndApply({ glassAlpha: clampNumber(1 - transparency, 0.15, 1, DEFAULTS.glassAlpha) });
       updatePreview();
     });
     document.getElementById('awUploadBtn').addEventListener('click', function () {
@@ -582,7 +608,7 @@
       event.target.value = '';
     });
     document.getElementById('awReset').addEventListener('click', function () {
-      saveAndApply({ preset: DEFAULTS.preset, dim: DEFAULTS.dim, blur: DEFAULTS.blur, glass: DEFAULTS.glass });
+      saveAndApply({ preset: DEFAULTS.preset, dim: DEFAULTS.dim, blur: DEFAULTS.blur, glass: DEFAULTS.glass, glassAlpha: DEFAULTS.glassAlpha });
       syncControls();
       renderPresetGrid();
       updatePreview();

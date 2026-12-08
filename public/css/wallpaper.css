@@ -43,23 +43,28 @@ html[data-wallpaper="on"] body {
   background: transparent;
 }
 
-/* ===== 卡片半透明（可选） ===== */
-/* 只覆盖“大块容器”用的颜色变量，输入框等仍保持足够不透明度，避免看不清内容 */
+/* ===== 卡片半透明（可选，透明度可调） ===== */
+/* 所有 rgba 的 alpha 都由 --aw-glass-alpha 推导（wallpaper.js 按滑杆写入），
+   所以改一个滑杆就能整体调节卡片 + 顶栏的通透程度。
+   ★ 顶栏（.app-header）也纳入：它的背景走 --header-bg 变量，这里一起覆盖。 */
 html[data-wallpaper-glass="on"] {
-  --bg-card:   rgba(255, 255, 255, 0.74);
-  --bg-subtle: rgba(255, 255, 255, 0.52);
-  --bg-zebra:  rgba(255, 255, 255, 0.46);
-  --bg-input:  rgba(255, 255, 255, 0.78);
-  --bg-hover:  rgba(238, 243, 255, 0.82);
+  --aw-glass-alpha: 0.74;         /* JS 会覆盖，这里只是兜底 */
+  --bg-card:   rgba(255, 255, 255, var(--aw-glass-alpha));
+  --bg-subtle: rgba(255, 255, 255, calc(var(--aw-glass-alpha) - 0.22));
+  --bg-zebra:  rgba(255, 255, 255, calc(var(--aw-glass-alpha) - 0.28));
+  --bg-input:  rgba(255, 255, 255, calc(var(--aw-glass-alpha) + 0.04));
+  --bg-hover:  rgba(238, 243, 255, calc(var(--aw-glass-alpha) + 0.08));
+  --header-bg: rgba(255, 255, 255, calc(var(--aw-glass-alpha) + 0.16));
   --border-card: rgba(0, 0, 0, 0.07);
 }
 
 html[data-theme="dark"][data-wallpaper-glass="on"] {
-  --bg-card:   rgba(26, 26, 40, 0.74);
-  --bg-subtle: rgba(34, 34, 54, 0.55);
-  --bg-zebra:  rgba(30, 30, 48, 0.5);
-  --bg-input:  rgba(36, 36, 56, 0.8);
-  --bg-hover:  rgba(38, 38, 64, 0.85);
+  --bg-card:   rgba(26, 26, 40, var(--aw-glass-alpha));
+  --bg-subtle: rgba(34, 34, 54, calc(var(--aw-glass-alpha) - 0.19));
+  --bg-zebra:  rgba(30, 30, 48, calc(var(--aw-glass-alpha) - 0.24));
+  --bg-input:  rgba(36, 36, 56, calc(var(--aw-glass-alpha) + 0.06));
+  --bg-hover:  rgba(38, 38, 64, calc(var(--aw-glass-alpha) + 0.11));
+  --header-bg: rgba(18, 18, 26, calc(var(--aw-glass-alpha) + 0.16));
   --border-card: rgba(255, 255, 255, 0.08);
 }
 
@@ -75,6 +80,12 @@ html[data-wallpaper-glass="on"] .diary-modal,
 html[data-wallpaper-glass="on"] .val-modal {
   backdrop-filter: blur(16px) saturate(140%);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
+}
+
+/* 顶栏：本来就带 backdrop-filter，半透明时把模糊加强一点，避免文字压在图上发花 */
+html[data-wallpaper-glass="on"] .app-header {
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
 }
 
 /* ===== 顶部导航的壁纸按钮 ===== */
@@ -295,6 +306,12 @@ body.aw-modal-open { overflow: hidden; }
   font-variant-numeric: tabular-nums;
 }
 .aw-hint { color: var(--text-tertiary); font-size: 11px; }
+/* 说明整段占一行，跟在滑杆下面 */
+.aw-hint-block { margin: 2px 0 0 84px; line-height: 1.5; }
+/* 从属于上一个开关的滑杆：左边留出缩进，表示它是子项 */
+.aw-sub-row { padding-left: 12px; }
+.aw-sub-row > label:first-child { flex-basis: 60px; }
+.aw-row input[type="range"]:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .aw-switch-row { gap: 10px; }
 .aw-switch {

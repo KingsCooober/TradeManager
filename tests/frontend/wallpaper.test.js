@@ -92,6 +92,24 @@ describe('wallpaper.js — 壁纸配置', () => {
     assert.equal(document.documentElement.getAttribute('data-wallpaper'), 'off');
   });
 
+  test('glassAlpha 默认 0.74，且被限制在 0.15 ~ 1', () => {
+    assert.equal(Wallpaper.readConfig().glassAlpha, 0.74);
+    localStorage.setItem('app_wallpaper', JSON.stringify({ preset: 'ocean', glassAlpha: 0.02 }));
+    assert.equal(Wallpaper.readConfig().glassAlpha, 0.15);
+    localStorage.setItem('app_wallpaper', JSON.stringify({ preset: 'ocean', glassAlpha: 5 }));
+    assert.equal(Wallpaper.readConfig().glassAlpha, 1);
+  });
+
+  test('应用配置时把 glassAlpha 写成 --aw-glass-alpha', () => {
+    Wallpaper.writeConfig({ preset: 'ocean', dim: 0.25, blur: 0, glass: true, glassAlpha: 0.4 });
+    const style = document.documentElement.style;
+    // 测试用的轻量 DOM mock 没有 setProperty，wallpaper.js 会退化成直接赋属性
+    const raw = typeof style.getPropertyValue === 'function'
+      ? style.getPropertyValue('--aw-glass-alpha')
+      : style['--aw-glass-alpha'];
+    assert.equal(String(raw), '0.4');
+  });
+
   test('内置预设 id 唯一且包含默认与不使用壁纸', () => {
     const ids = Wallpaper.PRESETS.map(function (p) { return p.id; });
     assert.equal(new Set(ids).size, ids.length);
