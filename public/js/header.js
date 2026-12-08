@@ -95,6 +95,8 @@ function renderAppHeader(page) {
         '<button type="button" class="btn btn-sm btn-ghost-danger" onclick="' + logoutFn + '()" aria-label="退出登录">退出</button>' +
       '</div>' +
       '<div class="theme-divider"></div>' +
+      // 壁纸按钮与明暗主题切换并排：壁纸只影响背景，与明暗主题正交
+      '<button type="button" class="wallpaper-toggle" id="wallpaperToggle" onclick="if(window.openWallpaperModal)openWallpaperModal()" title="壁纸主题" aria-label="壁纸主题">🖼️</button>' +
       '<button type="button" class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="切换明暗主题" aria-label="切换明暗主题">' +
         '<span class="theme-icon-light">🌙</span><span class="theme-icon-dark">☀️</span>' +
       '</button>' +
@@ -488,6 +490,13 @@ function ensureAppSettingsModal() {
         '</div>' +
       '</section>' +
       '<section class="app-settings-section">' +
+        '<h3>外观</h3>' +
+        '<p class="app-settings-hint">背景壁纸只保存在当前浏览器，不参与云端同步。</p>' +
+        '<div class="app-settings-actions">' +
+          '<button type="button" class="btn btn-sm btn-ghost" id="appSetWallpaper">🖼️ 壁纸主题</button>' +
+        '</div>' +
+      '</section>' +
+      '<section class="app-settings-section">' +
         '<h3>账号安全</h3>' +
         '<div class="app-settings-actions">' +
           '<button type="button" class="btn btn-sm btn-ghost" id="appSetPassword">🔐 修改密码</button>' +
@@ -514,6 +523,15 @@ function ensureAppSettingsModal() {
       window.openChangePasswordModal();
     } else {
       appSettingsMsg('当前页面不支持修改密码。', 'err');
+    }
+  });
+  var wallpaperBtn = document.getElementById('appSetWallpaper');
+  if (wallpaperBtn) wallpaperBtn.addEventListener('click', function () {
+    if (typeof window.openWallpaperModal === 'function') {
+      closeAppSettings();
+      window.openWallpaperModal();
+    } else {
+      appSettingsMsg('当前页面不支持壁纸设置。', 'err');
     }
   });
   document.addEventListener('keydown', function (event) {

@@ -1,0 +1,342 @@
+/* ===================================================
+   壁纸主题（全站共享）
+   由 js/wallpaper.js 在 <head> 中提前写入：
+     <html data-wallpaper="on|off"
+           data-wallpaper-glass="on|off"
+           style="--aw-image:url(...); --aw-dim:rgba(...); --aw-blur:0px">
+   本文件只负责“怎么画”，不参与任何业务逻辑。
+   =================================================== */
+
+html {
+  background: var(--bg-body);
+}
+
+/* 壁纸层：固定铺满，模糊作用在这一层，不污染页面内容 */
+html[data-wallpaper="on"] body::before {
+  content: "";
+  position: fixed;
+  inset: -30px;                 /* 外扩一点，避免模糊后边缘发虚露出底色 */
+  z-index: -2;
+  background-image: var(--aw-image);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: blur(var(--aw-blur, 0px));
+  pointer-events: none;
+}
+
+/* 遮罩层：浅色主题用白色柔光、深色主题用黑色压暗，保证文字对比度 */
+html[data-wallpaper="on"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--aw-dim, transparent);
+  pointer-events: none;
+}
+
+/* 壁纸模式下 body 自身透明，让壁纸透出来；暗色/亮色底色仍由 html 兜底 */
+html[data-wallpaper="on"] body {
+  background: transparent;
+}
+
+/* ===== 卡片半透明（可选） ===== */
+/* 只覆盖“大块容器”用的颜色变量，输入框等仍保持足够不透明度，避免看不清内容 */
+html[data-wallpaper-glass="on"] {
+  --bg-card:   rgba(255, 255, 255, 0.74);
+  --bg-subtle: rgba(255, 255, 255, 0.52);
+  --bg-zebra:  rgba(255, 255, 255, 0.46);
+  --bg-input:  rgba(255, 255, 255, 0.78);
+  --bg-hover:  rgba(238, 243, 255, 0.82);
+  --border-card: rgba(0, 0, 0, 0.07);
+}
+
+html[data-theme="dark"][data-wallpaper-glass="on"] {
+  --bg-card:   rgba(26, 26, 40, 0.74);
+  --bg-subtle: rgba(34, 34, 54, 0.55);
+  --bg-zebra:  rgba(30, 30, 48, 0.5);
+  --bg-input:  rgba(36, 36, 56, 0.8);
+  --bg-hover:  rgba(38, 38, 64, 0.85);
+  --border-card: rgba(255, 255, 255, 0.08);
+}
+
+html[data-wallpaper-glass="on"] .card,
+html[data-wallpaper-glass="on"] .today-metric-card,
+html[data-wallpaper-glass="on"] .ah-sidebar,
+html[data-wallpaper-glass="on"] .ah-card,
+html[data-wallpaper-glass="on"] .ah-daily-card,
+html[data-wallpaper-glass="on"] .tut-paper,
+html[data-wallpaper-glass="on"] .tut-sidebar,
+html[data-wallpaper-glass="on"] .qs-modal-card,
+html[data-wallpaper-glass="on"] .diary-modal,
+html[data-wallpaper-glass="on"] .val-modal {
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+}
+
+/* ===== 顶部导航的壁纸按钮 ===== */
+.wallpaper-toggle {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: var(--bg-subtle);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  line-height: 1;
+  transition: all 0.35s cubic-bezier(.34, 1.56, .64, 1);
+  box-shadow: var(--shadow-sm);
+  position: relative;
+}
+.wallpaper-toggle:hover {
+  transform: scale(1.1) rotate(-8deg);
+  box-shadow: var(--shadow-md);
+  background: var(--bg-input);
+}
+.wallpaper-toggle:active { transform: scale(0.93); }
+
+/* ===== 壁纸设置弹窗 ===== */
+body.aw-modal-open { overflow: hidden; }
+
+.aw-modal {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.aw-modal[hidden] { display: none; }
+
+.aw-mask {
+  position: absolute;
+  inset: 0;
+  background: var(--bg-overlay);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.aw-card {
+  position: relative;
+  width: min(100%, 620px);
+  max-width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 22px 24px 20px;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
+  animation: awIn 0.28s cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+
+@keyframes awIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+
+.aw-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.aw-head h2 {
+  margin: 0 0 4px;
+  font-size: 19px;
+  font-weight: 700;
+}
+.aw-sub {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.aw-close {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.aw-close:hover { background: var(--bg-input); color: var(--text-primary); }
+
+.aw-preview {
+  position: relative;
+  height: 150px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-card);
+  background: var(--bg-subtle);
+  margin-bottom: 16px;
+}
+.aw-preview-img,
+.aw-preview-dim {
+  position: absolute;
+  inset: 0;
+}
+.aw-preview-img { background-size: cover; background-position: center; }
+.aw-preview-note {
+  position: absolute;
+  left: 10px;
+  bottom: 9px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.42);
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: 0.2px;
+}
+
+.aw-section-title {
+  margin: 16px 0 9px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+}
+.aw-section-title:first-of-type { margin-top: 0; }
+
+.aw-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+}
+.aw-preset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.aw-preset-thumb {
+  display: block;
+  width: 100%;
+  height: 62px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  background-size: cover;
+  background-position: center;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.aw-preset:hover .aw-preset-thumb { transform: translateY(-1px); }
+.aw-preset.is-active .aw-preset-thumb {
+  border-color: var(--accent-blue);
+  box-shadow: 0 0 0 3px rgba(67, 97, 238, 0.16);
+}
+.aw-preset.is-active .aw-preset-name { color: var(--accent-blue); font-weight: 650; }
+.aw-preset-name {
+  font-size: 11px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aw-upload-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+.aw-upload-hint { color: var(--text-tertiary); font-size: 11px; }
+
+.aw-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+}
+.aw-row > label:first-child {
+  flex: 0 0 72px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.aw-row input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--accent-blue);
+}
+.aw-row output {
+  flex: 0 0 46px;
+  text-align: right;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.aw-hint { color: var(--text-tertiary); font-size: 11px; }
+
+.aw-switch-row { gap: 10px; }
+.aw-switch {
+  position: relative;
+  display: inline-flex;
+  width: 40px;
+  height: 22px;
+  flex: 0 0 auto;
+}
+.aw-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.aw-switch span {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-input);
+  transition: background 0.18s ease;
+  cursor: pointer;
+}
+.aw-switch span::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.18s ease;
+}
+.aw-switch input:checked + span { background: var(--accent-blue); border-color: var(--accent-blue); }
+.aw-switch input:checked + span::after { transform: translateX(18px); }
+
+.aw-msg {
+  min-height: 18px;
+  margin-top: 8px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.aw-msg.is-ok { color: var(--color-green); }
+.aw-msg.is-error { color: var(--color-red); }
+
+.aw-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-divider);
+}
+
+@media (max-width: 600px) {
+  .aw-card { padding: 18px 16px; max-height: 92vh; }
+  .aw-presets { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+  .aw-preview { height: 120px; }
+  .aw-row > label:first-child { flex-basis: 64px; }
+}

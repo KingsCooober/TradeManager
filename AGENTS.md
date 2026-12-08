@@ -17,6 +17,19 @@ utils.js → database.js → sync.js → storage.js → calculator.js → table.
 
 **加载顺序至关重要。** 后面的文件依赖前面文件的全局变量。新增模块需在 `index.html` 中按正确位置添加 `<script>` 标签。
 
+### 壁纸主题（`wallpaper.js` / `wallpaper.css`）
+
+- 全站共享的背景壁纸功能，入口是顶栏的 🖼️ 按钮，也挂在「⚙️ 设置 → 外观」里。
+- **`js/wallpaper.js` 必须在 `<head>` 中加载**（早于 body 渲染），这样刷新时不会先闪默认底色再出现壁纸。
+  它只往 `<html>` 上写 `data-wallpaper` / `data-wallpaper-glass` 和 `--aw-*` 变量；具体怎么画在 `css/wallpaper.css`。
+- 壁纸的叠加层用 `body::before`（图片）和 `body::after`（遮罩），都是 `z-index: -1/-2` 固定在底层，
+  所以 `html[data-wallpaper="on"] body` 必须保持透明背景，否则壁纸会被 body 自己的底色盖住。
+- 配置存在 `localStorage.app_wallpaper`（JSON：`preset` / `dim` / `blur` / `glass`），自定义图片存在
+  `localStorage.app_wallpaper_custom`（压缩后的 dataURL），**不参与云端同步**。
+- 默认壁纸按明暗主题各一张：`public/img/wallpaper-default-light.jpg` / `-dark.jpg`；
+  `wallpaper.js` 用 MutationObserver 监听 `data-theme`，切主题时自动换图。
+- 内置预设 = 2 张默认图 + 5 个渐变 + 2 个纯色 + 自定义上传 + 不使用壁纸，新增预设只需改 `PRESETS` 数组。
+
 ### 后端（`server/`）
 
 `server/server.js` — Express + SQLite（`sqlite3`），端口 3000。将根目录作为静态文件提供。所有 API 路由在 `/api/` 下。
