@@ -86,18 +86,18 @@ html[data-wallpaper-glass="on"] .ah-loading,
 html[data-wallpaper-glass="on"] .ah-empty,
 html[data-wallpaper-glass="on"] .ah-error,
 html[data-wallpaper-glass="on"] .tut-paper,
-html[data-wallpaper-glass="on"] .tut-sidebar,
-html[data-wallpaper-glass="on"] .qs-modal-card,
-html[data-wallpaper-glass="on"] .diary-modal,
-html[data-wallpaper-glass="on"] .val-modal {
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
+html[data-wallpaper-glass="on"] .tut-sidebar {
+  /* 磨砂强度由 wallpaper.js 写进 --aw-glass-filter（0 时是 none，等于完全不磨砂）。
+     ★ 弹窗类容器（.diary-modal / .val-modal / .qs-modal-card / .aw-card）故意不在这里：
+     弹窗是操作界面，跟着变透会影响读数。 */
+  backdrop-filter: var(--aw-glass-filter, blur(16px) saturate(140%));
+  -webkit-backdrop-filter: var(--aw-glass-filter, blur(16px) saturate(140%));
 }
 
-/* 顶栏：本来就带 backdrop-filter，半透明时把模糊加强一点，避免文字压在图上发花 */
+/* 顶栏：本来就带 backdrop-filter，玻璃态下磨砂比卡片再强 8px，避免文字压在图上发花 */
 html[data-wallpaper-glass="on"] .app-header {
-  backdrop-filter: saturate(180%) blur(24px);
-  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: var(--aw-glass-filter-header, saturate(180%) blur(24px));
+  -webkit-backdrop-filter: var(--aw-glass-filter-header, saturate(180%) blur(24px));
 }
 
 /* 标签栏的底色被抽透以后，白字容易糊在亮色壁纸上，加一层描边阴影兜住可读性 */
@@ -164,6 +164,17 @@ body.aw-modal-open { overflow: hidden; }
   color: var(--text-primary);
   box-shadow: var(--shadow-lg);
   animation: awIn 0.28s cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+
+/* 设置面板本身不跟着玻璃态变透：它是操作界面，读不清就是 bug。
+   --bg-card 在玻璃态下被改成半透明，所以这里单独钉死一个近乎不透明的底。 */
+html[data-wallpaper-glass="on"] .aw-card {
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+}
+html[data-theme="dark"][data-wallpaper-glass="on"] .aw-card {
+  background: rgba(26, 26, 40, 0.97);
 }
 
 @keyframes awIn {

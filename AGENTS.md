@@ -33,9 +33,15 @@ utils.js → database.js → sync.js → storage.js → calculator.js → table.
   `apply()` 把它写成 `--aw-glass-alpha`，`wallpaper.css` 里卡片 / 输入框 / 顶栏的 rgba alpha
   全部由这个变量 + `calc()` 推导 —— 包括 `.app-header` 的 `--header-bg`（比卡片多 0.10，略实一点）。
   顶部标签栏 `.header-tab` 的纯色底在 `main.css` 里用 `color-mix(...#hex var(--aw-tab-alpha,100%), transparent)`
-  写，玻璃态下 `--aw-tab-alpha: calc(var(--aw-glass-alpha) * 100%)`，所以标签也跟着变通透；
+  写，玻璃态下 `--aw-tab-alpha: calc(var(--aw-glass-alpha) * 80% + 20%)`（留 20% 地板保证白字可读），所以标签也跟着变通透；
   改标签配色时记得保留「纯色兜底 + color-mix」两行。
   新增需要跟随玻璃态的容器时，颜色也必须写成 `rgba(..., var(--aw-glass-alpha))`，别再硬编码 alpha。
+- 磨砂（卡片背后的模糊）是**独立于透明度**的第二个旋钮：配置字段 `glassBlur`（0~30px，默认 16），
+  `apply()` 拼好整套 filter 写进 `--aw-glass-filter` / `--aw-glass-filter-header`（0 时写 `none`），
+  CSS 里只 `backdrop-filter: var(--aw-glass-filter, ...)`。所以「透明度 100% + 磨砂 0」= 完全透明玻璃，
+  壁纸透过卡片是清晰的；「透明度 100% + 磨砂 16px」= 只有模糊、没有白底。
+- 另一个容易混的旋钮：`blur`（面板里的「壁纸模糊」）作用于 `html::before` 的壁纸图层本身，
+  会把整张背景图糊掉，与卡片的磨砂完全无关。
 - 本机 `localStorage` 仍作为首屏缓存，key 按账号加后缀（`app_wallpaper` / `app_wallpaper::<userId>`，
   自定义图同理 `app_wallpaper_custom[::userId]`），同一浏览器换账号不会串图；
   `sync.js` 在登录/注册/退出/登录态失效时派发 `app-user-change` 事件，`wallpaper.js` 据此切作用域并重新拉取。

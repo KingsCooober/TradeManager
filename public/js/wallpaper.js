@@ -13,8 +13,9 @@
   var CLOUD_COLLECTION = 'wallpaper';
   var CLOUD_ITEM_ID = 'current';
   var PUSH_DEBOUNCE_MS = 800;
-  // glassAlpha = 卡片不透明度（0.15 很透 ~ 1 不透明），透明度滑杆显示的是 1-glassAlpha
-  var DEFAULTS = { preset: 'default', dim: 0.25, blur: 0, glass: false, glassAlpha: 0.74 };
+  // glassAlpha = 卡片不透明度（0 = 全透明 ~ 1 不透明），透明度滑杆显示的是 1-glassAlpha
+  // glassBlur  = 卡片磨砂强度（backdrop-filter 的模糊半径，0 = 不磨砂，壁纸透过卡片仍然清晰）
+  var DEFAULTS = { preset: 'default', dim: 0.25, blur: 0, glass: false, glassAlpha: 0.74, glassBlur: 16 };
 
   // 内置壁纸。theme-image 按明暗主题取不同图片；gradient / solid 用纯 CSS。
   var PRESETS = [
@@ -84,6 +85,7 @@
       blur: clampNumber(raw.blur, 0, 24, DEFAULTS.blur),
       glass: !!raw.glass,
       glassAlpha: clampNumber(raw.glassAlpha, 0, 1, DEFAULTS.glassAlpha),
+      glassBlur: clampNumber(raw.glassBlur, 0, 30, DEFAULTS.glassBlur),
       // ts = 最后一次修改时间（毫秒）。本地与云端各存一份，用来判断以谁为准。
       ts: clampNumber(raw.ts, 0, 1e15, 0)
     };
@@ -161,6 +163,14 @@
     root.setAttribute('data-wallpaper-glass', cfg.glass ? 'on' : 'off');
     // 卡片/顶栏的不透明度：玻璃模式下的所有 rgba 都读这个变量，滑杆直接改它
     setVar(root, '--aw-glass-alpha', String(cfg.glassAlpha));
+    // 磨砂强度：直接把整套 backdrop-filter 拼好写进变量，0 就写 none（真·不磨砂）
+    if (cfg.glass && cfg.glassBlur > 0) {
+      setVar(root, '--aw-glass-filter', 'blur(' + cfg.glassBlur + 'px) saturate(140%)');
+      setVar(root, '--aw-glass-filter-header', 'blur(' + (cfg.glassBlur + 8) + 'px) saturate(180%)');
+    } else {
+      setVar(root, '--aw-glass-filter', 'none');
+      setVar(root, '--aw-glass-filter-header', 'none');
+    }
 
     if (enabled) {
       setVar(root, '--aw-image', resolveImage(preset));
@@ -245,6 +255,7 @@
       blur: cfg.blur,
       glass: cfg.glass,
       glassAlpha: cfg.glassAlpha,
+      glassBlur: cfg.glassBlur,
       ts: cfg.ts || Date.now()
     };
     if (cfg.preset === 'custom') {
@@ -431,6 +442,12 @@
       alphaInput.disabled = !cfg.glass;
       document.getElementById('awGlassAlphaVal').textContent = transparency + '%';
     }
+    var frostInput = document.getElementById('awGlassBlur');
+    if (frostInput) {
+      frostInput.value = String(Math.round(cfg.glassBlur));
+      frostInput.disabled = !cfg.glass;
+      document.getElementById('awGlassBlurVal').textContent = Math.round(cfg.glassBlur) + 'px';
+    }
   }
 
   function wallpaperMsg(text, kind) {
@@ -541,7 +558,7 @@
           '<output id="awDimVal">25%</output>' +
         '</div>' +
         '<div class="aw-row">' +
-          '<label for="awBlur">背景模糊</label>' +
+          '<label for="awBlur">壁纸模糊</label>' +
           '<input id="awBlur" type="range" min="0" max="24" step="1">' +
           '<output id="awBlurVal">0px</output>' +
         '</div>' +
@@ -555,7 +572,12 @@
           '<input id="awGlassAlpha" type="range" min="0" max="100" step="1">' +
           '<output id="awGlassAlphaVal">26%</output>' +
         '</div>' +
-        '<p class="aw-hint aw-hint-block">数值越大越透，100% 时卡片、顶栏、标签栏的背景完全消失，只剩文字和边框。</p>' +
+        '<div class="aw-row aw-sub-row">' +
+          '<label for="awGlassBlur">磨砂强度</label>' +
+          '<input id="awGlassBlur" type="range" min="0" max="30" step="1">' +
+          '<output id="awGlassBlurVal">16px</output>' +
+        '</div>' +
+        '<p class="aw-hint aw-hint-block">透明度管「卡片底色」，磨砂强度管「透过卡片看到的背景糊不糊」；磨砂拉到 0 就是完全透明玻璃，壁纸清晰可见。</p>' +
         '<div class="aw-msg" id="awMsg"></div>' +
         '<div class="aw-actions">' +
           '<button type="button" class="btn btn-sm btn-ghost" id="awReset">恢复默认</button>' +
@@ -600,6 +622,12 @@
       saveAndApply({ glassAlpha: clampNumber(1 - transparency, 0, 1, DEFAULTS.glassAlpha) });
       updatePreview();
     });
+    document.getElementById('awGlassBlur').addEventListener('input', function (event) {
+      var frost = clampNumber(Number(event.target.value), 0, 30, DEFAULTS.glassBlur);
+      document.getElementById('awGlassBlurVal').textContent = Math.round(frost) + 'px';
+      saveAndApply({ glassBlur: frost });
+      updatePreview();
+    });
     document.getElementById('awUploadBtn').addEventListener('click', function () {
       document.getElementById('awUploadInput').click();
     });
@@ -608,7 +636,7 @@
       event.target.value = '';
     });
     document.getElementById('awReset').addEventListener('click', function () {
-      saveAndApply({ preset: DEFAULTS.preset, dim: DEFAULTS.dim, blur: DEFAULTS.blur, glass: DEFAULTS.glass, glassAlpha: DEFAULTS.glassAlpha });
+      saveAndApply({ preset: DEFAULTS.preset, dim: DEFAULTS.dim, blur: DEFAULTS.blur, glass: DEFAULTS.glass, glassAlpha: DEFAULTS.glassAlpha, glassBlur: DEFAULTS.glassBlur });
       syncControls();
       renderPresetGrid();
       updatePreview();

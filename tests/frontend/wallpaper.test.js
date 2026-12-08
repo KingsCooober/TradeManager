@@ -112,6 +112,22 @@ describe('wallpaper.js — 壁纸配置', () => {
     assert.equal(String(raw), '0.4');
   });
 
+  test('glassBlur 默认 16，且被限制在 0 ~ 30', () => {
+    assert.equal(Wallpaper.readConfig().glassBlur, 16);
+    localStorage.setItem('app_wallpaper', JSON.stringify({ preset: 'ocean', glassBlur: -5 }));
+    assert.equal(Wallpaper.readConfig().glassBlur, 0);
+    localStorage.setItem('app_wallpaper', JSON.stringify({ preset: 'ocean', glassBlur: 99 }));
+    assert.equal(Wallpaper.readConfig().glassBlur, 30);
+  });
+
+  test('磨砂为 0 时 backdrop-filter 变量写成 none，开启时带上 blur 半径', () => {
+    Wallpaper.writeConfig({ preset: 'ocean', dim: 0, blur: 0, glass: true, glassAlpha: 0.5, glassBlur: 0 });
+    assert.equal(document.documentElement.style['--aw-glass-filter'], 'none');
+    Wallpaper.writeConfig({ preset: 'ocean', dim: 0, blur: 0, glass: true, glassAlpha: 0.5, glassBlur: 20 });
+    assert.match(String(document.documentElement.style['--aw-glass-filter']), /blur\(20px\)/);
+    assert.match(String(document.documentElement.style['--aw-glass-filter-header']), /blur\(28px\)/);
+  });
+
   test('内置预设 id 唯一且包含默认与不使用壁纸', () => {
     const ids = Wallpaper.PRESETS.map(function (p) { return p.id; });
     assert.equal(new Set(ids).size, ids.length);
