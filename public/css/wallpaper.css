@@ -11,12 +11,14 @@ html {
   background: var(--bg-body);
 }
 
-/* 壁纸层：固定铺满，模糊作用在这一层，不污染页面内容 */
-html[data-wallpaper="on"] body::before {
+/* 壁纸层：固定铺满，模糊作用在这一层，不污染页面内容
+   ★ 必须挂在 html 上而不是 body 上：body::before 的负 z-index 会被排到画布底色
+     之下（实测 Chrome），壁纸完全看不见；html::before 的负层才能正常垫在内容后面。 */
+html[data-wallpaper="on"]::before {
   content: "";
   position: fixed;
   inset: -30px;                 /* 外扩一点，避免模糊后边缘发虚露出底色 */
-  z-index: -2;
+  z-index: -1;
   background-image: var(--aw-image);
   background-size: cover;
   background-position: center;
@@ -25,8 +27,9 @@ html[data-wallpaper="on"] body::before {
   pointer-events: none;
 }
 
-/* 遮罩层：浅色主题用白色柔光、深色主题用黑色压暗，保证文字对比度 */
-html[data-wallpaper="on"] body::after {
+/* 遮罩层：浅色主题用白色柔光、深色主题用黑色压暗，保证文字对比度。
+   与壁纸层同为负 z-index，同层级下 ::after 在 ::before 之后绘制，正好叠在图片上面。 */
+html[data-wallpaper="on"]::after {
   content: "";
   position: fixed;
   inset: 0;
@@ -158,6 +161,16 @@ body.aw-modal-open { overflow: hidden; }
   font-size: 12px;
   line-height: 1.6;
 }
+/* 账号同步状态：默认弱化，成功/失败才稍微提亮 */
+.aw-sync {
+  margin: 4px 0 0;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1.5;
+  opacity: 0.9;
+}
+.aw-sync.is-ok { color: var(--color-green, #2d9f7f); opacity: 1; }
+.aw-sync.is-error { color: var(--color-red, #ef476f); opacity: 1; }
 .aw-close {
   flex: 0 0 auto;
   width: 30px;

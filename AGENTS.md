@@ -22,10 +22,17 @@ utils.js → database.js → sync.js → storage.js → calculator.js → table.
 - 全站共享的背景壁纸功能，入口是顶栏的 🖼️ 按钮，也挂在「⚙️ 设置 → 外观」里。
 - **`js/wallpaper.js` 必须在 `<head>` 中加载**（早于 body 渲染），这样刷新时不会先闪默认底色再出现壁纸。
   它只往 `<html>` 上写 `data-wallpaper` / `data-wallpaper-glass` 和 `--aw-*` 变量；具体怎么画在 `css/wallpaper.css`。
-- 壁纸的叠加层用 `body::before`（图片）和 `body::after`（遮罩），都是 `z-index: -1/-2` 固定在底层，
-  所以 `html[data-wallpaper="on"] body` 必须保持透明背景，否则壁纸会被 body 自己的底色盖住。
-- 配置存在 `localStorage.app_wallpaper`（JSON：`preset` / `dim` / `blur` / `glass`），自定义图片存在
-  `localStorage.app_wallpaper_custom`（压缩后的 dataURL），**不参与云端同步**。
+- **叠加层必须挂在 `html::before`（图片）/ `html::after`（遮罩）上，不能挂 `body::before`。**
+  实测 Chrome 里 `body::before` 的负 `z-index` 会被排到画布底色之下，壁纸整页看不见；
+  换成 `html::before/::after`、都用 `z-index: -1`（同层级下 `::after` 后绘制，正好叠在图片上）才正常。
+  因此 `html[data-wallpaper="on"] body` 必须保持透明背景，否则壁纸会被 body 自己的底色盖住。
+- **壁纸跟随用户账户**：登录后配置写进 `user_data` 表（`collection='wallpaper'`、`item_id='current'`），
+  走通用接口 `GET/POST /api/data/wallpaper`，按 `user_id` 隔离，换设备登录自动拉取；未登录只写本机。
+  冲突用配置里的 `ts`（毫秒时间戳）做后写胜出：远端新则覆盖本机，本机新则推上去。
+- 本机 `localStorage` 仍作为首屏缓存，key 按账号加后缀（`app_wallpaper` / `app_wallpaper::<userId>`，
+  自定义图同理 `app_wallpaper_custom[::userId]`），同一浏览器换账号不会串图；
+  `sync.js` 在登录/注册/退出/登录态失效时派发 `app-user-change` 事件，`wallpaper.js` 据此切作用域并重新拉取。
+- 自定义图片会随配置上传，所以压缩得更狠（长边 1920、体积 ≤1.6MB），不是原图直传。
 - 默认壁纸按明暗主题各一张：`public/img/wallpaper-default-light.jpg` / `-dark.jpg`；
   `wallpaper.js` 用 MutationObserver 监听 `data-theme`，切主题时自动换图。
 - 内置预设 = 2 张默认图 + 5 个渐变 + 2 个纯色 + 自定义上传 + 不使用壁纸，新增预设只需改 `PRESETS` 数组。

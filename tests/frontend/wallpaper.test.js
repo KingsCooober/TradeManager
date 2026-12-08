@@ -100,3 +100,124 @@ describe('wallpaper.js — 壁纸配置', () => {
     assert.ok(ids.includes('custom'));
   });
 });
+
+describe('wallpaper.js — 跟随账号同步', () => {
+  let Wallpaper;
+  const originFetch = globalThis.fetch;
+
+  function loginAs(id) {
+    localStorage.setItem('sync_user', JSON.stringify({ id: id, username: 'u-' + id, role: 'user' }));
+    localStorage.setItem('sync_token', 'token-' + id);
+  }
+
+  function mockFetch(handler) {
+    const calls = [];
+    globalThis.fetch = async (url, options) => {
+      calls.push({ url: url, options: options || {} });
+      const payload = handler ? handler(url, options || {}, calls.length) : {};
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'application/json' },
+        json: async () => payload,
+        text: async () => JSON.stringify(payload)
+      };
+    };
+    return calls;
+  }
+
+  beforeEach(() => {
+    setupBrowserMock();
+    localStorage.clear();
+    document.documentElement.setAttribute('data-theme', 'light');
+    Wallpaper = loadWallpaper();
+  });
+
+  after(() => {
+    globalThis.fetch = originFetch;
+    teardownBrowserMock();
+    delete globalThis.MutationObserver;
+  });
+
+  test('登录后配置写到带用户后缀的 key，换账号互不影响', () => {
+    loginAs('user-a');
+    Wallpaper.writeConfig({ preset: 'ocean', dim: 0.4, blur: 2, glass: false });
+    assert.equal(JSON.parse(localStorage.getItem('app_wallpaper::user-a')).preset, 'ocean');
+
+    loginAs('user-b');
+    assert.equal(Wallpaper.readConfig().preset, 'default', '另一个账号不应读到 A 的壁纸');
+
+    Wallpaper.writeConfig({ preset: 'sand', dim: 0.25, blur: 0, glass: false });
+    assert.equal(JSON.parse(localStorage.getItem('app_wallpaper::user-b')).preset, 'sand');
+    assert.equal(JSON.parse(localStorage.getItem('app_wallpaper::user-a')).preset, 'ocean', 'A 的配置不应被 B 覆盖');
+  });
+
+  test('未登录时仍用无后缀 key', () => {
+    Wallpaper.writeConfig({ preset: 'ink', dim: 0.25, blur: 0, glass: false });
+    assert.equal(JSON.parse(localStorage.getItem('app_wallpaper')).preset, 'ink');
+  });
+
+  test('冲突判定：ts 大的一方胜出，相等时不动作', () => {
+    assert.equal(Wallpaper.decideMerge(100, 200), 'pull');
+    assert.equal(Wallpaper.decideMerge(300, 200), 'push');
+    assert.equal(Wallpaper.decideMerge(0, 0), 'none');
+    assert.equal(Wallpaper.decideMerge(undefined, undefined), 'none');
+  });
+
+  test('云端没有壁纸时，把本机设置推上去', async () => {
+    loginAs('user-c');
+    Wallpaper.writeConfig({ preset: 'sunset', dim: 0.5, blur: 3, glass: true });
+    const calls = mockFetch(() => ({ collection: 'wallpaper', items: [] }));
+
+    await Wallpaper.cloudPull();
+
+    const post = calls.find(c => c.options.method === 'POST');
+    assert.ok(post, '应当向 /api/data/wallpaper 推送');
+    assert.match(post.url, /\/api\/data\/wallpaper$/);
+    assert.equal(post.options.headers['Authorization'], 'Bearer token-user-c');
+    const body = JSON.parse(post.options.body);
+    assert.equal(body.id, 'current');
+    assert.equal(body.data.preset, 'sunset');
+    assert.equal(body.data.glass, true);
+    assert.ok(body.data.ts > 0, '推送数据里要带 ts，供多设备比对');
+  });
+
+  test('云端配置更新时覆盖本机并缓存图片', async () => {
+    loginAs('user-d');
+    const remoteTs = Date.now() + 60000;
+    mockFetch(() => ({
+      collection: 'wallpaper',
+      items: [{ id: 'current', data: { preset: 'custom', dim: 0.3, blur: 0, glass: false, ts: remoteTs, image: 'data:image/jpeg;base64,REMOTE' } }]
+    }));
+
+    await Wallpaper.cloudPull();
+
+    const cfg = Wallpaper.readConfig();
+    assert.equal(cfg.preset, 'custom');
+    assert.equal(cfg.dim, 0.3);
+    assert.equal(cfg.ts, remoteTs);
+    assert.equal(localStorage.getItem('app_wallpaper_custom::user-d'), 'data:image/jpeg;base64,REMOTE');
+    assert.equal(Wallpaper.resolveImage(Wallpaper.presetById('custom')), 'url("data:image/jpeg;base64,REMOTE")');
+  });
+
+  test('本机更新比云端新时，下次拉取会推上去而不是被覆盖', async () => {
+    loginAs('user-e');
+    Wallpaper.writeConfig({ preset: 'graphite', dim: 0.25, blur: 0, glass: false });
+    const localTs = Wallpaper.readConfig().ts;
+    const calls = mockFetch(() => ({
+      collection: 'wallpaper',
+      items: [{ id: 'current', data: { preset: 'paper', dim: 0.25, blur: 0, glass: false, ts: localTs - 1000 } }]
+    }));
+
+    await Wallpaper.cloudPull();
+
+    assert.equal(Wallpaper.readConfig().preset, 'graphite', '本机较新，不应被旧云端覆盖');
+    assert.ok(calls.some(c => c.options.method === 'POST'), '应当把本机设置推上去');
+  });
+
+  test('未登录时不做任何网络请求', async () => {
+    const calls = mockFetch(() => ({}));
+    await Wallpaper.cloudPull();
+    assert.equal(calls.length, 0);
+  });
+});

@@ -53,6 +53,22 @@ function setToken(token) {
 }
 function clearToken() { setToken(null); }
 
+// 账号切换广播：登录/注册/退出/登录态失效后通知其他模块（壁纸等按账号隔离的功能据此换作用域）
+function notifyUserChange() {
+  try {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      var evt;
+      if (typeof CustomEvent === 'function') {
+        evt = new CustomEvent('app-user-change', { detail: { user: currentUser } });
+      } else {
+        evt = document.createEvent('Event');
+        evt.initEvent('app-user-change', false, false);
+      }
+      window.dispatchEvent(evt);
+    }
+  } catch (e) { /* 广播失败不影响登录流程 */ }
+}
+
 // P0-1: 统一的鉴权 fetch 包装 —— 自动注入 Authorization 头 + 处理 401 失效
 // 用法：authFetch(url, options) 等价于 fetch(url, options)，但自动带 token
 async function authFetch(url, options) {
@@ -78,6 +94,7 @@ async function authFetch(url, options) {
       try { localStorage.removeItem('sync_user'); } catch(e) {}
       stopAutoSync();
       if (typeof updateHeaderSyncUI === 'function') updateHeaderSyncUI();
+      notifyUserChange();
     }
   }
   return res;
@@ -201,6 +218,7 @@ async function register(username, password) {
     if (data.token) setToken(data.token);
     // 注册成功后通知 DataStore
     if (typeof DataStore !== 'undefined') DataStore.onLogin();
+    notifyUserChange();
     return data;
   } catch (err) {
     console.error('注册失败:', err);
@@ -250,6 +268,7 @@ async function login(username, password) {
     if (data.token) setToken(data.token);
     // 登录成功后通知 DataStore 拉取用户数据
     if (typeof DataStore !== 'undefined') DataStore.onLogin();
+    notifyUserChange();
     return data;
   } catch (err) {
     console.error('登录失败:', err);
@@ -272,6 +291,7 @@ function logout() {
   // 通知 DataStore 停止同步（保留本地缓存）
   if (typeof DataStore !== 'undefined') DataStore.onLogout();
   stopAutoSync();
+  notifyUserChange();
 }
 
 function getCurrentUser() {
