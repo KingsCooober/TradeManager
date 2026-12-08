@@ -243,19 +243,24 @@ body {
 .header-tab.active {
   opacity: 1;
 }
-.header-tab[data-page="index"] { background: #3b82f6; }
-.header-tab[data-page="daily"] { background: #10b981; }
-.header-tab[data-page="diary"] { background: #f59e0b; }
+/* 标签配色：用 color-mix 把「品牌色 × 不透明比例」算成背景，
+   平时 --aw-tab-alpha 未定义 → 100%，颜色与以前完全一致；
+   壁纸玻璃态下 wallpaper.css 把它设成 --aw-glass-alpha*100%，标签栏就跟着变通透。
+   每条都先给纯色兜底：不支持 color-mix 的旧浏览器就用纯色。 */
+.header-tab[data-page="index"] { background: #3b82f6; background: color-mix(in srgb, #3b82f6 var(--aw-tab-alpha, 100%), transparent); }
+.header-tab[data-page="daily"] { background: #10b981; background: color-mix(in srgb, #10b981 var(--aw-tab-alpha, 100%), transparent); }
+.header-tab[data-page="diary"] { background: #f59e0b; background: color-mix(in srgb, #f59e0b var(--aw-tab-alpha, 100%), transparent); }
 /* 修：backtest 页一直漏了配色，浅色主题下白字配白底 → 只剩 emoji 看得见 */
-.header-tab[data-page="backtest"] { background: #ef4444; }
-.header-tab[data-page="research"] { background: #7c3aed; }
-.header-tab[data-page="aihot"] { background: #0f766e; }
-.header-tab[data-page="tutorial"] { background: #8b5cf6; }
+.header-tab[data-page="backtest"] { background: #ef4444; background: color-mix(in srgb, #ef4444 var(--aw-tab-alpha, 100%), transparent); }
+.header-tab[data-page="research"] { background: #7c3aed; background: color-mix(in srgb, #7c3aed var(--aw-tab-alpha, 100%), transparent); }
+.header-tab[data-page="aihot"] { background: #0f766e; background: color-mix(in srgb, #0f766e var(--aw-tab-alpha, 100%), transparent); }
+.header-tab[data-page="tutorial"] { background: #8b5cf6; background: color-mix(in srgb, #8b5cf6 var(--aw-tab-alpha, 100%), transparent); }
 
 /* 外部站点头（行情总览挂载的 easy-stock）：与站内 Tab 同尺寸同字形，
    但用虚线描边区分「点了会开新标签页」，避免用户误以为是本站内页 */
 .header-tab.header-tab-external {
   background: #0891b2;
+  background: color-mix(in srgb, #0891b2 var(--aw-tab-alpha, 100%), transparent);
   box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.55);
   display: inline-flex;
   align-items: center;

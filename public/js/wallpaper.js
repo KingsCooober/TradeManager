@@ -83,7 +83,7 @@
       dim: clampNumber(raw.dim, 0, 0.75, DEFAULTS.dim),
       blur: clampNumber(raw.blur, 0, 24, DEFAULTS.blur),
       glass: !!raw.glass,
-      glassAlpha: clampNumber(raw.glassAlpha, 0.15, 1, DEFAULTS.glassAlpha),
+      glassAlpha: clampNumber(raw.glassAlpha, 0, 1, DEFAULTS.glassAlpha),
       // ts = 最后一次修改时间（毫秒）。本地与云端各存一份，用来判断以谁为准。
       ts: clampNumber(raw.ts, 0, 1e15, 0)
     };
@@ -551,11 +551,11 @@
           '<span class="aw-hint">顶栏与卡片一起变通透</span>' +
         '</div>' +
         '<div class="aw-row aw-sub-row">' +
-          '<label for="awGlassAlpha">卡片透明度</label>' +
-          '<input id="awGlassAlpha" type="range" min="0" max="85" step="1">' +
+          '<label for="awGlassAlpha">卡片/顶栏透明度</label>' +
+          '<input id="awGlassAlpha" type="range" min="0" max="100" step="1">' +
           '<output id="awGlassAlphaVal">26%</output>' +
         '</div>' +
-        '<p class="aw-hint aw-hint-block">数值越大越透，壁纸越明显；0% 为完全不透明。需先开启“卡片半透明”。</p>' +
+        '<p class="aw-hint aw-hint-block">数值越大越透，100% 时卡片、顶栏、标签栏的背景完全消失，只剩文字和边框。</p>' +
         '<div class="aw-msg" id="awMsg"></div>' +
         '<div class="aw-actions">' +
           '<button type="button" class="btn btn-sm btn-ghost" id="awReset">恢复默认</button>' +
@@ -595,9 +595,9 @@
       updatePreview();
     });
     document.getElementById('awGlassAlpha').addEventListener('input', function (event) {
-      var transparency = clampNumber(Number(event.target.value) / 100, 0, 0.85, 1 - DEFAULTS.glassAlpha);
+      var transparency = clampNumber(Number(event.target.value) / 100, 0, 1, 1 - DEFAULTS.glassAlpha);
       document.getElementById('awGlassAlphaVal').textContent = Math.round(transparency * 100) + '%';
-      saveAndApply({ glassAlpha: clampNumber(1 - transparency, 0.15, 1, DEFAULTS.glassAlpha) });
+      saveAndApply({ glassAlpha: clampNumber(1 - transparency, 0, 1, DEFAULTS.glassAlpha) });
       updatePreview();
     });
     document.getElementById('awUploadBtn').addEventListener('click', function () {

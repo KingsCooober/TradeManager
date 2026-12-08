@@ -49,12 +49,16 @@ html[data-wallpaper="on"] body {
    ★ 顶栏（.app-header）也纳入：它的背景走 --header-bg 变量，这里一起覆盖。 */
 html[data-wallpaper-glass="on"] {
   --aw-glass-alpha: 0.74;         /* JS 会覆盖，这里只是兜底 */
+  /* 顶部标签栏（.header-tab 的纯色底）用这个百分比做 color-mix 的透明比例。
+     留 20% 的地板：即使把透明度拉到 100%，标签仍保留一层淡色底，白字不会飘在壁纸上。 */
+  --aw-tab-alpha: calc(var(--aw-glass-alpha) * 80% + 20%);
   --bg-card:   rgba(255, 255, 255, var(--aw-glass-alpha));
   --bg-subtle: rgba(255, 255, 255, calc(var(--aw-glass-alpha) - 0.22));
   --bg-zebra:  rgba(255, 255, 255, calc(var(--aw-glass-alpha) - 0.28));
   --bg-input:  rgba(255, 255, 255, calc(var(--aw-glass-alpha) + 0.04));
   --bg-hover:  rgba(238, 243, 255, calc(var(--aw-glass-alpha) + 0.08));
-  --header-bg: rgba(255, 255, 255, calc(var(--aw-glass-alpha) + 0.16));
+  /* 顶栏比卡片略微实一点（+0.10），但拖着滑杆到 100% 时同样几乎全透明 */
+  --header-bg: rgba(255, 255, 255, calc(var(--aw-glass-alpha) + 0.10));
   --border-card: rgba(0, 0, 0, 0.07);
 }
 
@@ -64,15 +68,23 @@ html[data-theme="dark"][data-wallpaper-glass="on"] {
   --bg-zebra:  rgba(30, 30, 48, calc(var(--aw-glass-alpha) - 0.24));
   --bg-input:  rgba(36, 36, 56, calc(var(--aw-glass-alpha) + 0.06));
   --bg-hover:  rgba(38, 38, 64, calc(var(--aw-glass-alpha) + 0.11));
-  --header-bg: rgba(18, 18, 26, calc(var(--aw-glass-alpha) + 0.16));
+  --header-bg: rgba(18, 18, 26, calc(var(--aw-glass-alpha) + 0.10));
   --border-card: rgba(255, 255, 255, 0.08);
 }
 
 html[data-wallpaper-glass="on"] .card,
 html[data-wallpaper-glass="on"] .today-metric-card,
+html[data-wallpaper-glass="on"] .dr-section,
+html[data-wallpaper-glass="on"] .dr-index-card,
+html[data-wallpaper-glass="on"] .stat-card,
+html[data-wallpaper-glass="on"] .chart-card,
+html[data-wallpaper-glass="on"] .tut-progress-card,
 html[data-wallpaper-glass="on"] .ah-sidebar,
 html[data-wallpaper-glass="on"] .ah-card,
 html[data-wallpaper-glass="on"] .ah-daily-card,
+html[data-wallpaper-glass="on"] .ah-loading,
+html[data-wallpaper-glass="on"] .ah-empty,
+html[data-wallpaper-glass="on"] .ah-error,
 html[data-wallpaper-glass="on"] .tut-paper,
 html[data-wallpaper-glass="on"] .tut-sidebar,
 html[data-wallpaper-glass="on"] .qs-modal-card,
@@ -86,6 +98,11 @@ html[data-wallpaper-glass="on"] .val-modal {
 html[data-wallpaper-glass="on"] .app-header {
   backdrop-filter: saturate(180%) blur(24px);
   -webkit-backdrop-filter: saturate(180%) blur(24px);
+}
+
+/* 标签栏的底色被抽透以后，白字容易糊在亮色壁纸上，加一层描边阴影兜住可读性 */
+html[data-wallpaper-glass="on"] .header-tab {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
 }
 
 /* ===== 顶部导航的壁纸按钮 ===== */

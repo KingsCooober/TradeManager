@@ -92,10 +92,12 @@ describe('wallpaper.js — 壁纸配置', () => {
     assert.equal(document.documentElement.getAttribute('data-wallpaper'), 'off');
   });
 
-  test('glassAlpha 默认 0.74，且被限制在 0.15 ~ 1', () => {
+  test('glassAlpha 默认 0.74，且被限制在 0 ~ 1（0 = 全透明，允许）', () => {
     assert.equal(Wallpaper.readConfig().glassAlpha, 0.74);
-    localStorage.setItem('app_wallpaper', JSON.stringify({ preset: 'ocean', glassAlpha: 0.02 }));
-    assert.equal(Wallpaper.readConfig().glassAlpha, 0.15);
+    localStorage.setItem('app_wallpaper', JSON.stringify({ preset: 'ocean', glassAlpha: 0 }));
+    assert.equal(Wallpaper.readConfig().glassAlpha, 0);
+    localStorage.setItem('app_wallpaper', JSON.stringify({ preset: 'ocean', glassAlpha: -3 }));
+    assert.equal(Wallpaper.readConfig().glassAlpha, 0);
     localStorage.setItem('app_wallpaper', JSON.stringify({ preset: 'ocean', glassAlpha: 5 }));
     assert.equal(Wallpaper.readConfig().glassAlpha, 1);
   });
