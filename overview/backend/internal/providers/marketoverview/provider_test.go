@@ -11,7 +11,7 @@ import (
 
 type failingPrimary struct{}
 
-func (failingPrimary) MarketIndexes(context.Context, string) ([]foundation.MarketIndexSnapshot, foundation.SourceMeta, error) {
+func (failingPrimary) IndexSnapshots(context.Context, []foundation.MarketIndexDefinition) ([]foundation.MarketIndexSnapshot, foundation.SourceMeta, error) {
 	return nil, foundation.SourceMeta{}, fmt.Errorf("index unavailable")
 }
 func (failingPrimary) MarketIndexSeries(context.Context, string, string, int) (foundation.MarketIndexSeries, error) {
@@ -87,9 +87,9 @@ func (industryProvider) IndustryMomentum(context.Context, int) ([]foundation.Mar
 
 type indexFallback struct{}
 
-func (indexFallback) MarketIndexes(context.Context, string) ([]foundation.MarketIndexSnapshot, foundation.SourceMeta, error) {
+func (indexFallback) IndexSnapshots(context.Context, []foundation.MarketIndexDefinition) ([]foundation.MarketIndexSnapshot, foundation.SourceMeta, error) {
 	meta := foundation.SourceMeta{Source: "tencent:index"}
-	return []foundation.MarketIndexSnapshot{{ID: "sse", Name: "上证指数", Meta: meta}}, meta, nil
+	return []foundation.MarketIndexSnapshot{{ID: "szse", Name: "深证成指", Price: 3934.09, Meta: meta}}, meta, nil
 }
 
 func (indexFallback) MarketIndexSeries(context.Context, string, string, int) (foundation.MarketIndexSeries, error) {
@@ -125,7 +125,7 @@ func TestProviderUsesTencentIndustryMomentum(t *testing.T) {
 func TestProviderFallsBackForIndexes(t *testing.T) {
 	provider := New(failingPrimary{}, indexFallback{}, nil, nil)
 	items, meta, err := provider.MarketIndexes(context.Background(), "core")
-	if err != nil || len(items) != 1 || meta.Source != "tencent:index" || !strings.Contains(meta.FallbackReason, "腾讯") {
+	if err != nil || len(items) != 1 || meta.Source != "tencent:index" || !strings.Contains(meta.FallbackReason, "1/22") {
 		t.Fatalf("items=%+v meta=%+v err=%v", items, meta, err)
 	}
 	series, err := provider.MarketIndexSeries(context.Background(), "sse", "day", 20)

@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"reflect"
 	"sync"
@@ -11,10 +10,26 @@ import (
 	"easy-stock/backend/internal/foundation"
 )
 
-// 熔断参数。
-//
-// 监控会批量读取标的日线。连续失败的数据源暂时冷却，避免每只标的
-// 都重复等待同一次故障；冷却结束后重新尝试主源。
+// marketKLineChain keeps failures local to providers that serve the requested market.
+type marketKLineChain struct {
+	hongKong HongKongKLineProvider
+	aStock   KLineProvider
+}
+
+func newMarketKLineChain(hongKong HongKongKLineProvider, aStock KLineProvider) KLineProvider {
+	return &marketKLineChain{hongKong: hongKong, aStock: aStock}
+}
+
+func (c *marketKLineChain) KLine(ctx context.Context, symbol, period string, limit int) ([]foundation.KLine, error) {
+	if foundation.IsHongKongSymbol(symbol) {
+		if isNilProvider(c.hongKong) {
+			return nil, fmt.Errorf("港股日线源不可用")
+		}
+		return c.hongKong.HongKongKLine(ctx, symbol, period, limit)
+	}
+	return c.aStock.KLine(ctx, symbol, period, limit)
+}
+
 const (
 	breakerThreshold = 3
 	breakerCooldown  = 2 * time.Minute
@@ -62,17 +77,29 @@ func (c *klineChain) KLine(ctx context.Context, symbol string, period string, li
 	if clock == nil {
 		clock = time.Now
 	}
+	available := c.availableSources(clock(), symbol, period)
+	if len(available) == 0 {
+		return nil, fmt.Errorf("没有支持该市场及周期的 K 线源")
+	}
 	var firstErr error
-	attempted := 0
-	// 所有源都在冷却里时照样按顺序试一遍：宁可多等一次超时，
-	// 也不要因为熔断状态本身让整轮决策拿不到数据。
-	forceAll := !c.anyAvailable(clock())
-	for index, source := range c.sources {
-		if !forceAll && c.isOpen(index, clock()) {
-			continue
+	for position, index := range available {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-		attempted++
-		bars, err := source.KLine(ctx, symbol, period, limit)
+		sourceCtx := ctx
+		var cancel context.CancelFunc
+		// 在调用方的总时限内给后续可用源保留时间，最后一个源可用完剩余时间。
+		remaining := len(available) - position
+		if deadline, ok := ctx.Deadline(); ok && remaining > 1 {
+			sourceCtx, cancel = context.WithTimeout(ctx, time.Until(deadline)/time.Duration(remaining))
+		}
+		bars, err := c.sources[index].KLine(sourceCtx, symbol, period, limit)
+		if cancel != nil {
+			cancel()
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if err == nil && len(bars) > 0 {
 			c.record(index, nil)
 			return bars, nil
@@ -84,36 +111,29 @@ func (c *klineChain) KLine(ctx context.Context, symbol string, period string, li
 		if firstErr == nil {
 			firstErr = err
 		}
-		// 上下文取消就没必要继续试后面的源，重试只会拖长超时。
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return nil, err
-		}
-	}
-	if attempted == 0 {
-		return nil, fmt.Errorf("没有可尝试的日线数据源")
 	}
 	return nil, firstErr
 }
 
-// isOpen 表示该源在冷却期内应被跳过。
-func (c *klineChain) isOpen(index int, now time.Time) bool {
+func (c *klineChain) availableSources(now time.Time, symbol, period string) []int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if index < 0 || index >= len(c.openUntil) {
-		return false
-	}
-	return now.Before(c.openUntil[index])
-}
-
-func (c *klineChain) anyAvailable(now time.Time) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for index := range c.openUntil {
-		if !now.Before(c.openUntil[index]) {
-			return true
+	var supported []int
+	indices := make([]int, 0, len(c.sources))
+	for i, until := range c.openUntil {
+		if p, ok := c.sources[i].(interface{ SupportsKLine(string, string) bool }); ok && !p.SupportsKLine(symbol, period) {
+			continue
+		}
+		supported = append(supported, i)
+		if !now.Before(until) {
+			indices = append(indices, i)
 		}
 	}
-	return false
+	// 所有源都在冷却时，仍按原顺序尝试。
+	if len(indices) == 0 {
+		return supported
+	}
+	return indices
 }
 
 // record 记录一次调用的结果：成功清零，失败累计到阈值后进入冷却。
@@ -145,7 +165,10 @@ func (c *klineChain) record(index int, err error) {
 // isNilProvider 识别「接口非 nil、底层指针为 nil」的坏源。
 // 这种源一旦进入链路，会在调用时 panic，而 panic 发生在交易决策的中途，
 // 代价远大于这里多做一次判断。
-func isNilProvider(provider KLineProvider) bool {
+func isNilProvider(provider any) bool {
+	if provider == nil {
+		return true
+	}
 	value := reflect.ValueOf(provider)
 	switch value.Kind() {
 	case reflect.Ptr, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func:

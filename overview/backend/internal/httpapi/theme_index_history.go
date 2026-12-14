@@ -13,6 +13,15 @@ type adjustedHistoryFallback interface {
 	AdjustedKLine(context.Context, string, int) ([]foundation.KLine, error)
 }
 
+// adjustedDailyBars 把「只提供前复权日线」的 K 线源适配成题材指数需要的接口。
+// 题材成分股收益必须用前复权日线，KLineChain 里的源都满足这个口径，
+// 但通达信/东财走的是 KLine(day) 而不是 AdjustedKLine，所以包一层。
+type adjustedDailyBars struct{ provider KLineProvider }
+
+func (p adjustedDailyBars) AdjustedKLine(ctx context.Context, symbol string, limit int) ([]foundation.KLine, error) {
+	return p.provider.KLine(ctx, symbol, "day", limit)
+}
+
 type themeIndexHistory struct {
 	primary    adjustedHistoryFallback
 	fallback   adjustedHistoryFallback

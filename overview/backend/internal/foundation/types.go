@@ -16,7 +16,17 @@ type SourceMeta struct {
 	CarryForward    bool       `json:"carry_forward,omitempty"`
 }
 
+// CurrencyConversion converts one unit of the quote currency to CNY.
+type CurrencyConversion struct {
+	Rate float64 `json:"rate"`
+	Date string  `json:"date"`
+}
+
 type Quote struct {
+	BoardLot       int                 `json:"board_lot,omitempty"`
+	CNYConversion  *CurrencyConversion `json:"cny_conversion,omitempty"`
+	Currency       string              `json:"currency,omitempty"`
+	InstrumentType string              `json:"instrument_type,omitempty"`
 	// Book is the provider's visible best bid/ask, in shares. Nil means unavailable.
 	Book      *QuoteBook      `json:"book,omitempty"`
 	Valuation *StockValuation `json:"valuation,omitempty"`
@@ -69,14 +79,15 @@ type NewsItem struct {
 }
 
 type SourceHealth struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Category  string    `json:"category"`
-	OK        bool      `json:"ok"`
-	Enabled   bool      `json:"enabled"`
-	Status    string    `json:"status"`
-	Message   string    `json:"message,omitempty"`
-	CheckedAt time.Time `json:"checked_at,omitzero"`
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	Category     string    `json:"category"`
+	OK           bool      `json:"ok"`
+	Enabled      bool      `json:"enabled"`
+	Status       string    `json:"status"`
+	ProbeSummary string    `json:"probe_summary,omitempty"`
+	Message      string    `json:"message,omitempty"`
+	CheckedAt    time.Time `json:"checked_at,omitzero"`
 }
 
 type Board struct {
@@ -196,7 +207,10 @@ type StockFundamentals struct {
 	GrossMargin                   float64    `json:"gross_margin"`
 	DebtRatio                     float64    `json:"debt_ratio"`
 	OperatingCashFlowPerShare     float64    `json:"operating_cash_flow_per_share"`
-	Meta                          SourceMeta `json:"meta"`
+	// Currency 是财报计价货币（CNY/HKD）。港股报表可能以港元或人民币列示，
+	// 与 A 股的人民币口径不同，下游展示时必须带上单位。
+	Currency string     `json:"currency,omitempty"`
+	Meta     SourceMeta `json:"meta"`
 }
 
 // StockFinancialEvidence keeps only fields actually returned by a second

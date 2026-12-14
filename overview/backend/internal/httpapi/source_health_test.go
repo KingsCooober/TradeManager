@@ -10,9 +10,9 @@ import (
 
 func TestSourceHealthUsesProbeResultsAndKeepsCacheTimestamp(t *testing.T) {
 	var calls atomic.Int32
-	cache := &sourceHealthCache{checks: map[string]func(context.Context) error{
-		"sina":      func(context.Context) error { calls.Add(1); return nil },
-		"eastmoney": func(context.Context) error { return errors.New("network unavailable") },
+	cache := &sourceHealthCache{checks: map[string][]sourceProbe{
+		"sina":      {probe("实时行情", func(context.Context) error { calls.Add(1); return nil })},
+		"eastmoney": {probe("日 K 线", func(context.Context) error { return errors.New("network unavailable") })},
 	}}
 	first := cache.load(context.Background())
 	second := cache.load(context.Background())
@@ -40,7 +40,7 @@ func TestSourceHealthUsesProbeResultsAndKeepsCacheTimestamp(t *testing.T) {
 }
 
 func TestCancelledSourceCheckDoesNotPoisonCache(t *testing.T) {
-	cache := &sourceHealthCache{checks: map[string]func(context.Context) error{"sina": func(ctx context.Context) error { return ctx.Err() }}}
+	cache := &sourceHealthCache{checks: map[string][]sourceProbe{"sina": {probe("实时行情", func(ctx context.Context) error { return ctx.Err() })}}}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	cache.load(ctx)

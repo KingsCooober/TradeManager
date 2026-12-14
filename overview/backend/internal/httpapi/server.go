@@ -32,6 +32,7 @@ import (
 	"easy-stock/backend/internal/providers/hotstock"
 	marketoverviewprovider "easy-stock/backend/internal/providers/marketoverview"
 	"easy-stock/backend/internal/providers/sina"
+	"easy-stock/backend/internal/providers/tdx"
 	"easy-stock/backend/internal/providers/tencent"
 	"easy-stock/backend/internal/review"
 	"easy-stock/backend/internal/runtimelog"
@@ -64,6 +65,10 @@ type Server struct {
 	realtimeProvider         RealtimeProvider
 	kLinePrimary             KLineProvider
 	kLineFallback            KLineProvider
+	marketKLine              KLineProvider
+	hongKongFinancials       HongKongFinancialProvider
+	etfSubscriptions         ETFSubscriptionProvider
+	portfolioFX              portfolioFXRates
 	newsProvider             NewsProvider
 	stockNewsSearch          StockNewsSearchProvider
 	sectorMap                SectorMapProvider
@@ -176,17 +181,32 @@ func NewServer(config any) *Server {
 		cfg.ETFKLineFallback = sinaClient
 	}
 	clsClient := cls.NewClient()
+	// 通达信走 MAC 协议直连沪深交易所：日线与核心指数报价优先用它，
+	// 东财/新浪/腾讯退为备用，东财限流或空响应时 K 线与指数仍能出数。
+	tdxClient := tdx.NewClient()
+	adjustedBars := newKLineChain(tdxClient, eastMoneyClient)
 	if cfg.Realtime == nil {
 		if cfg.StockValuation == nil {
 			cfg.StockValuation = tencentClient
 		}
-		cfg.Realtime = sinaClient
+		cfg.Realtime = realtimeFallback{primary: sinaClient, fallback: tencentClient}
 	}
+	stockBarSources := []KLineProvider{cfg.KLinePrimary}
 	if cfg.KLinePrimary == nil {
-		cfg.KLinePrimary = eastMoneyClient
+		stockBarSources = []KLineProvider{tdxClient, eastMoneyClient}
+		cfg.KLinePrimary = adjustedBars
 	}
 	if cfg.KLineFallback == nil {
 		cfg.KLineFallback = sinaClient
+	}
+	if cfg.HongKongKLine == nil {
+		cfg.HongKongKLine = tencentClient
+	}
+	if cfg.HongKongFinancials == nil {
+		cfg.HongKongFinancials = eastMoneyClient
+	}
+	if cfg.ETFSubscriptions == nil {
+		cfg.ETFSubscriptions = eastMoneyClient
 	}
 	if cfg.News == nil {
 		if cfg.StockNews == nil {
@@ -234,7 +254,7 @@ func NewServer(config any) *Server {
 	}
 	if cfg.MarketOverview == nil {
 		cfg.MarketOverview = marketoverviewprovider.New(eastMoneyClient, tencentClient, tencentClient, sinaClient,
-			marketoverviewprovider.WithSecondaryIndexFallback(sinaClient))
+			marketoverviewprovider.WithDomesticIndexes(tdxClient), marketoverviewprovider.WithSecondaryIndexFallback(sinaClient))
 	}
 	if cfg.SectorMap == nil {
 		mapper := sector.NewMapper(
@@ -398,9 +418,10 @@ func NewServer(config any) *Server {
 			Client:  cfg.ReviewHTTP,
 		})
 	}
+	aStockBars := newKLineChain(append(stockBarSources, cfg.KLineFallback)...)
 	s := &Server{
 		stockSuggest:            eastMoneyClient,
-		sourceHealth:            newSourceHealthCache(cfg.DuanxianxiaBaseURL, eastMoneyClient, sinaClient, tencentClient, clsClient),
+		sourceHealth:            newSourceHealthCache(cfg.DuanxianxiaBaseURL, eastMoneyClient, sinaClient, tencentClient, clsClient, aStockBars),
 		etfUnderlyingFinancials: cfg.ETFUnderlyingFinancials, etfUnderlyingValuation: cfg.ETFUnderlyingValuation,
 		etfDirectionMarket: cfg.ETFDirectionMarket, etfExecution: cfg.ETFExecution, etfProvider: cfg.ETF, etfKLinePrimary: cfg.ETFKLinePrimary, etfKLineFallback: cfg.ETFKLineFallback,
 		mux:                      http.NewServeMux(),
@@ -409,6 +430,9 @@ func NewServer(config any) *Server {
 		realtimeProvider:         cfg.Realtime,
 		kLinePrimary:             cfg.KLinePrimary,
 		kLineFallback:            cfg.KLineFallback,
+		marketKLine:              newMarketKLineChain(cfg.HongKongKLine, aStockBars),
+		hongKongFinancials:       cfg.HongKongFinancials,
+		etfSubscriptions:         cfg.ETFSubscriptions,
 		newsProvider:             cfg.News,
 		stockNewsSearch:          cfg.StockNews,
 		sectorMap:                cfg.SectorMap,
@@ -544,7 +568,7 @@ func NewServer(config any) *Server {
 		Store:              monitorStore,
 		Realtime:           cfg.Realtime,
 		Snapshot:           cfg.MonitorSnapshot,
-		KLine:              newKLineChain(cfg.KLinePrimary, cfg.KLineFallback),
+		KLine:              s.marketKLine,
 		Index:              cfg.MarketOverview,
 		Inspection:         monitorInspectionSource{server: s},
 		InspectionHoldings: monitorInspectionSource{server: s},
@@ -577,7 +601,8 @@ func NewServer(config any) *Server {
 	s.portfolioExpectation = portfolioinspection.NewExpectationService(cfg.PortfolioStore, cfg.ReviewStore, usageGateway, s.analyzeStock, cfg.Logger, s.analyzeHoldingResearch)
 	s.themeIndex = cfg.ThemeIndex
 	if s.themeIndex == nil {
-		history := &themeIndexHistory{primary: eastMoneyClient, fallback: tencentClient}
+		// 题材成分股收益用前复权日线：主源走「通达信 → 东财」链，腾讯兜底。
+		history := &themeIndexHistory{primary: adjustedDailyBars{adjustedBars}, fallback: tencentClient}
 		s.themeIndex = themeindex.New(themeindex.Config{
 			Boards: eastMoneyClient,
 			Resolve: func(ctx context.Context, theme, snapshot string) (foundation.ThemeIndexTarget, error) {
@@ -778,6 +803,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/quotes/kline/batch", s.klineBatch)
 	s.mux.HandleFunc("GET /api/v1/market/news", s.news)
 	s.mux.HandleFunc("GET /api/v1/market/indexes", s.marketIndexesHandler)
+	s.mux.HandleFunc("GET /api/v1/market/national-team-etfs/subscriptions", s.etfSubscriptionsHandler)
 	s.mux.HandleFunc("GET /api/v1/market/index-series", s.marketIndexSeriesHandler)
 	s.mux.HandleFunc("GET /api/v1/market/industries", s.marketIndustriesHandler)
 	s.mux.HandleFunc("GET /api/v1/market/flows", s.marketFlowsHandler)
@@ -985,6 +1011,11 @@ func (s *Server) realtime(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	// 持仓按人民币计价时才折算：港股报价原样返回，按需附带 ECB 参考汇率。
+	if r.URL.Query().Get("account_currency") == "CNY" {
+		quotes = append([]foundation.Quote(nil), quotes...)
+		s.portfolioFX.apply(r.Context(), quotes)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": quotes})
 }
 
@@ -1080,11 +1111,13 @@ func (s *Server) klineBatch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) loadKLine(ctx context.Context, symbol string, period string, limit int) ([]foundation.KLine, error) {
-	lines, err := s.kLinePrimary.KLine(ctx, symbol, period, limit)
-	if err == nil {
-		return normalizeKLinePeriod(lines, period), nil
+	// 港股与 A 股走不同数据源，由 marketKLineChain 按代码分流；
+	// 构造时未接线（单测等）时退回本地主备链。
+	provider := s.marketKLine
+	if provider == nil {
+		provider = newMarketKLineChain(nil, newKLineChain(s.kLinePrimary, s.kLineFallback))
 	}
-	lines, err = s.kLineFallback.KLine(ctx, symbol, period, limit)
+	lines, err := provider.KLine(ctx, symbol, period, limit)
 	if err != nil {
 		return nil, err
 	}

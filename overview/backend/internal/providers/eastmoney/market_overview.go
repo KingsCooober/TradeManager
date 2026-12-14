@@ -16,46 +16,8 @@ import (
 	xhtml "golang.org/x/net/html"
 )
 
-type marketIndexDefinition struct {
-	ID       string
-	SecID    string
-	Name     string
-	Region   string
-	Market   string
-	Currency string
-	Core     bool
-}
-
-// 市场核心指数目录（/api/v1/market/indexes?scope=core 直接按本表顺序返回）。
-// ★ Core 语义：是否出现在「市场核心指数」页面的选择器里。用户要求覆盖全球主要市场，
-//
-//	所以亚太（日经/韩国/台湾/新加坡/印度/澳洲）、美洲（美/加/巴西）、欧洲（英/德/法）全部标 Core。
-//	secid 全部实测过 ulist.np 快照与 stock/kline 日线两条链路（2026-11）。
-var marketIndexCatalog = []marketIndexDefinition{
-	{ID: "aEqual", SecID: "47.800008", Name: "全A等权", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
-	{ID: "szse", SecID: "0.399001", Name: "深证成指", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
-	{ID: "chinext", SecID: "0.399006", Name: "创业板指", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
-	{ID: "csi300", SecID: "1.000300", Name: "沪深300", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
-	{ID: "sse50", SecID: "1.000016", Name: "上证50", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
-	{ID: "csi1000", SecID: "1.000852", Name: "中证1000", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
-	{ID: "aEqual", SecID: "47.800008", Name: "全A等权", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
-	{ID: "star50", SecID: "1.000688", Name: "科创50", Region: "中国", Market: "CN", Currency: "CNY", Core: true},
-	{ID: "hsi", SecID: "100.HSI", Name: "恒生指数", Region: "中国香港", Market: "HK", Currency: "HKD", Core: true},
-	{ID: "nikkei", SecID: "100.N225", Name: "日经225", Region: "亚太", Market: "JP", Currency: "JPY", Core: true},
-	{ID: "kospi", SecID: "100.KS11", Name: "韩国综合", Region: "亚太", Market: "KR", Currency: "KRW", Core: true},
-	{ID: "taiwan", SecID: "100.TWII", Name: "台湾加权", Region: "亚太", Market: "TW", Currency: "TWD", Core: true},
-	{ID: "sti", SecID: "100.STI", Name: "新加坡海峡时报", Region: "亚太", Market: "SG", Currency: "SGD", Core: true},
-	{ID: "sensex", SecID: "100.SENSEX", Name: "印度孟买SENSEX", Region: "亚太", Market: "IN", Currency: "INR", Core: true},
-	{ID: "asx200", SecID: "100.AS51", Name: "澳洲标普200", Region: "亚太", Market: "AU", Currency: "AUD", Core: true},
-	{ID: "dow", SecID: "100.DJIA", Name: "道琼斯", Region: "美洲", Market: "US", Currency: "USD", Core: true},
-	{ID: "sp500", SecID: "100.SPX", Name: "标普500", Region: "美洲", Market: "US", Currency: "USD", Core: true},
-	{ID: "nasdaq", SecID: "100.NDX", Name: "纳斯达克", Region: "美洲", Market: "US", Currency: "USD", Core: true},
-	{ID: "tsx", SecID: "100.TSX", Name: "加拿大S&P/TSX", Region: "美洲", Market: "CA", Currency: "CAD", Core: true},
-	{ID: "bovespa", SecID: "100.BVSP", Name: "巴西BOVESPA", Region: "美洲", Market: "BR", Currency: "BRL", Core: true},
-	{ID: "ftse", SecID: "100.FTSE", Name: "英国富时100", Region: "欧洲", Market: "UK", Currency: "GBP", Core: true},
-	{ID: "dax", SecID: "100.GDAXI", Name: "德国DAX", Region: "欧洲", Market: "DE", Currency: "EUR", Core: true},
-	{ID: "cac", SecID: "100.FCHI", Name: "法国CAC40", Region: "欧洲", Market: "FR", Currency: "EUR", Core: true},
-}
+// 指数目录已迁到 foundation/index_catalog.go（通达信、东财、腾讯共用一份），
+// 全A等权、全球指数分组等本地定制一并维护在那里。
 
 var eastmoneyIndustryMomentumFields = []string{
 	"change_percent", "five_day_change_percent", "twenty_day_change_percent", "turnover_rate",
@@ -71,14 +33,13 @@ var eastmoneyFundFlowFields = []string{
 var eastmoneyMainNetOnlyFields = []string{"main_net_inflow"}
 
 func (c *Client) MarketIndexes(ctx context.Context, scope string) ([]foundation.MarketIndexSnapshot, foundation.SourceMeta, error) {
-	definitions := make([]marketIndexDefinition, 0, len(marketIndexCatalog))
-	for _, item := range marketIndexCatalog {
-		if scope == "core" && !item.Core {
-			continue
-		}
-		definitions = append(definitions, item)
-	}
-	definitionsBySecID := make(map[string]marketIndexDefinition, len(definitions))
+	return c.IndexSnapshots(ctx, foundation.MarketIndexDefinitions(scope))
+}
+
+// IndexSnapshots 按 foundation 统一目录取快照，只返回东财认得的条目（按 SecID 匹配），
+// 其余交给 marketoverview 的通达信/腾讯补齐。
+func (c *Client) IndexSnapshots(ctx context.Context, definitions []foundation.MarketIndexDefinition) ([]foundation.MarketIndexSnapshot, foundation.SourceMeta, error) {
+	definitionsBySecID := make(map[string]foundation.MarketIndexDefinition, len(definitions))
 	for _, item := range definitions {
 		definitionsBySecID[item.SecID] = item
 	}
@@ -143,11 +104,6 @@ func (c *Client) MarketIndexes(ctx context.Context, scope string) ([]foundation.
 		}
 	}
 
-	order := map[string]int{}
-	for index, item := range definitions {
-		order[item.ID] = index
-	}
-	sort.SliceStable(items, func(i, j int) bool { return order[items[i].ID] < order[items[j].ID] })
 	if len(items) == 0 {
 		if lastErr != nil {
 			return nil, foundation.SourceMeta{}, lastErr
@@ -162,7 +118,7 @@ type indexQuoteBatch struct {
 	meta  foundation.SourceMeta
 }
 
-func (c *Client) fetchIndexQuotes(ctx context.Context, secids []string, definitionsBySecID map[string]marketIndexDefinition) (indexQuoteBatch, error) {
+func (c *Client) fetchIndexQuotes(ctx context.Context, secids []string, definitionsBySecID map[string]foundation.MarketIndexDefinition) (indexQuoteBatch, error) {
 	params := url.Values{}
 	params.Set("fltt", "2")
 	params.Set("secids", strings.Join(secids, ","))
@@ -216,7 +172,7 @@ func (c *Client) fetchIndexQuotes(ctx context.Context, secids []string, definiti
 }
 
 func (c *Client) MarketIndexSeries(ctx context.Context, id string, period string, limit int) (foundation.MarketIndexSeries, error) {
-	definition, ok := findMarketIndex(id)
+	definition, ok := foundation.FindMarketIndex(id)
 	if !ok {
 		return foundation.MarketIndexSeries{}, fmt.Errorf("unsupported index %q", id)
 	}
@@ -1166,28 +1122,6 @@ func standardListParams(limit int) url.Values {
 	params.Set("fltt", "2")
 	params.Set("invt", "2")
 	return params
-}
-
-func findMarketIndex(id string) (marketIndexDefinition, bool) {
-	normalized := strings.ToLower(strings.TrimSpace(id))
-	for _, item := range marketIndexCatalog {
-		if strings.EqualFold(item.ID, normalized) {
-			return item, true
-		}
-	}
-	// 异动口径的 A 股基准指数：主板用 A 股指数而不是上证指数/深证成指，
-	// 创业板用综指。只用于指数走势查询，不进 MarketIndexes 的列表。
-	if item, ok := benchmarkIndexAliases[normalized]; ok {
-		return item, true
-	}
-	return marketIndexDefinition{}, false
-}
-
-var benchmarkIndexAliases = map[string]marketIndexDefinition{
-	"sse_a":        {ID: "sse_a", SecID: "1.000003", Name: "上证A股指数", Region: "中国", Market: "CN", Currency: "CNY"},
-	"szse_a":       {ID: "szse_a", SecID: "0.399107", Name: "深证A股指数", Region: "中国", Market: "CN", Currency: "CNY"},
-	"chinext_comp": {ID: "chinext_comp", SecID: "0.399102", Name: "创业板综指", Region: "中国", Market: "CN", Currency: "CNY"},
-	"bse50":        {ID: "bse50", SecID: "0.899050", Name: "北证50", Region: "中国", Market: "CN", Currency: "CNY"},
 }
 
 func indexStatus(tradeTime, now time.Time) string {

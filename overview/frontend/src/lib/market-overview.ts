@@ -20,6 +20,7 @@ export type MarketOverviewView =
 	| 'pulse'
 	| 'core-indexes'
 	| 'sector-flow'
+	| 'national-team'
 	| 'industry-momentum'
 	| 'industry-flow'
 	| 'theme-flow'
@@ -76,6 +77,7 @@ export const marketOverviewGroups: MarketOverviewGroup[] = [
 			{ id: 'announcements', name: '公告雷达', description: '重要公告分类与影响线索', status: 'ready' },
 			{ id: 'institution-reports', name: '机构观点', description: '评级、目标价与观点变化', status: 'ready' },
 			{ id: 'industry-research', name: '产业透视', description: '行业景气、产业链与研究证据', status: 'ready' },
+			{ id: 'national-team', name: '国家队 ETF 观察', description: '宽基ETF净申购与份额核验', status: 'ready' },
 			{ id: 'theme-library', name: '题材库', description: '开盘啦题材、产业链与相关标的', status: 'ready' },
 			{ id: 'local-reports', name: '行业研报', description: '本地沉淀的机构研报全文检索', status: 'ready' },
 		],

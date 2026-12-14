@@ -84,15 +84,19 @@ func TestKLineChainReportsPrimaryError(t *testing.T) {
 	}
 }
 
-// 上下文被取消时不应再试后面的源，否则一次已超时的决策会被拖到更久。
-func TestKLineChainStopsOnContextError(t *testing.T) {
-	primary := &stubKLine{err: context.DeadlineExceeded}
-	fallback := &stubKLine{bars: okBars(2)}
-	if _, err := newKLineChain(primary, fallback).KLine(context.Background(), "600519", "day", 60); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("应直接返回超时，得到：%v", err)
+// 调用方自己取消时不应再试后面的源，否则一次已超时的决策会被拖到更久。
+//
+// 注意语义差别：单个源自己返回 DeadlineExceeded 属于「该源失败」，链路会继续试备源
+// （那才是主备链的意义）；只有调用方上下文真的被取消/超时才整体中止。
+func TestKLineChainStopsOnCallerCancellation(t *testing.T) {
+	primary, fallback := &stubKLine{}, &stubKLine{bars: okBars(2)}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := newKLineChain(primary, fallback).KLine(ctx, "600519", "day", 60); !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v, want caller cancellation", err)
 	}
-	if fallback.hits != 0 {
-		t.Errorf("超时后不应再试备源，备源命中 %d 次", fallback.hits)
+	if primary.hits != 0 || fallback.hits != 0 {
+		t.Fatal("cancelled request reached providers")
 	}
 }
 

@@ -15,9 +15,22 @@ export function searchStockDirectory(stocks: StockDirectoryEntry[], query: strin
 		.map((item) => item.stock);
 }
 
+// directStockCode 识别输入本身就是一个可用的股票代码（港股 5 位 / A 股 6 位），
+// 不需要再去股票目录里搜。港股是新增能力：5 位裸代码、HK 前缀、.HK 后缀都认。
+export function directStockCode(value: string) {
+	const code = normalizeAnalysisSymbol(value);
+	const hk = /^(?:HK(\d{5})|(\d{5})(?:\.HK)?)$/.exec(code);
+	if (hk) return (hk[1] || hk[2]) + '.HK';
+	const mainland = /^(SH|SZ|BJ)(\d{6})$/.exec(code);
+	if (mainland) return mainland[2] + '.' + mainland[1];
+	if (/^\d{6}(?:\.(?:SH|SZ|BJ))?$/.test(code)) return code;
+	return '';
+}
+
 export function resolveStockDirectorySymbol(value: string, stocks: StockDirectoryEntry[]) {
-	const normalized = normalizeAnalysisSymbol(value);
-	if (/^\d{6}(?:\.(?:SH|SZ|BJ))?$/.test(normalized)) return normalized;
+	const direct = directStockCode(value);
+	if (direct) return direct;
+	if (/^(?:[A-Z]{2}\d+|\d+\.[A-Z]+)$/.test(normalizeAnalysisSymbol(value))) return '';
 
 	const needle = normalizeStockSearchText(value);
 	const exactMatches = stocks.filter((stock) => {

@@ -30,6 +30,18 @@ type KLineProvider interface {
 	KLine(ctx context.Context, symbol string, period string, limit int) ([]foundation.KLine, error)
 }
 
+// HongKongKLineProvider 提供港股 K 线：港股复权序列的字段与接口都跟 A 股不同，
+// 单独成一路，避免与 A 股主备链混用。
+type HongKongKLineProvider interface {
+	HongKongKLine(ctx context.Context, symbol string, period string, limit int) ([]foundation.KLine, error)
+}
+
+// HongKongFinancialProvider 提供港股多期财务：A 股的 HSF10 主财务表不覆盖港股，
+// 港股要走 HKF10 主指标表。
+type HongKongFinancialProvider interface {
+	HongKongFinancialHistory(ctx context.Context, symbol string, limit int) ([]foundation.StockFundamentals, error)
+}
+
 type NewsProvider interface {
 	LatestNews(ctx context.Context, limit int) ([]foundation.NewsItem, error)
 }
@@ -210,6 +222,9 @@ type Config struct {
 	StockResearchStore  *stockanalysis.ResearchStore
 	MarketEmotionDBPath string
 	ThemeRadarDBPath    string
+	HongKongKLine       HongKongKLineProvider
+	HongKongFinancials  HongKongFinancialProvider
+	ETFSubscriptions    ETFSubscriptionProvider
 	// ThemeLibraryDBPath 是独立的开盘啦题材库参考数据；服务器首次启动时用内嵌快照填充。
 	ThemeLibraryDBPath string
 	ThemeLibraryStore  *themelibrary.Store

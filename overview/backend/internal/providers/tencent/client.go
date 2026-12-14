@@ -93,14 +93,23 @@ var indexCatalog = []indexDefinition{
 }
 
 func (c *Client) MarketIndexes(ctx context.Context, scope string) ([]foundation.MarketIndexSnapshot, foundation.SourceMeta, error) {
-	definitions := make([]indexDefinition, 0, len(indexCatalog))
-	keys := make([]string, 0, len(indexCatalog))
-	for _, definition := range indexCatalog {
-		if scope == "core" && !definition.Core {
-			continue
+	return c.IndexSnapshots(ctx, foundation.MarketIndexDefinitions(scope))
+}
+
+// IndexSnapshots 按 foundation 的统一目录取数：腾讯只服务自己 indexCatalog 里认得的
+// 指数（用各自的 QuoteKey/KLineKey），其余交给东财/通达信。这样目录维护只在一处，
+// 而各数据源的私有字段仍留在本地。
+func (c *Client) IndexSnapshots(ctx context.Context, requested []foundation.MarketIndexDefinition) ([]foundation.MarketIndexSnapshot, foundation.SourceMeta, error) {
+	var definitions []indexDefinition
+	keys := make([]string, 0, len(requested))
+	for _, index := range requested {
+		if definition, ok := findIndex(index.ID); ok {
+			definitions = append(definitions, definition)
+			keys = append(keys, definition.QuoteKey)
 		}
-		definitions = append(definitions, definition)
-		keys = append(keys, definition.QuoteKey)
+	}
+	if len(keys) == 0 {
+		return nil, foundation.SourceMeta{}, nil
 	}
 	values := url.Values{}
 	values.Set("q", strings.Join(keys, ","))
