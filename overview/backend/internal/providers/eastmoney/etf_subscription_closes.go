@@ -16,6 +16,64 @@ import (
 // subscriptionDailyCloses only accepts an exact security identity and an
 // explicitly dated, completed-session, unadjusted daily close.
 func (c *Client) subscriptionDailyCloses(ctx context.Context, code, exchange, start, end string) (map[string]float64, error) {
+	prices, err := c.subscriptionDailyClosesEastMoney(ctx, code, exchange, start, end)
+	if err == nil && len(prices) > 0 {
+		return prices, nil
+	}
+	// 东财常被 IDC 出口 IP 风控（TLS 握手后 Empty reply），整批补抓会全军覆没。
+	// 腾讯同一口径（不复权日线）在境内稳定可达，作为第二来源；口径仍是不复权收盘价，
+	// 不引入前复权，避免除权日把净申购算错。
+	fallback, fallbackErr := c.subscriptionDailyClosesTencent(ctx, code, exchange, start, end)
+	if fallbackErr == nil && len(fallback) > 0 {
+		return fallback, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return nil, fallbackErr
+}
+
+// subscriptionDailyClosesTencent 走腾讯 newfqkline 的不复权日线：
+// param 末位留空即不复权（带 qfq 才是前复权）。返回行第 3 位是收盘价。
+func (c *Client) subscriptionDailyClosesTencent(ctx context.Context, code, exchange, start, end string) (map[string]float64, error) {
+	prefix := "sh"
+	if exchange == "SZSE" {
+		prefix = "sz"
+	}
+	symbol := prefix + code
+	params := url.Values{"param": {symbol + ",day," + start + "," + end + ",400,"}}
+	requestURL := "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?" + params.Encode()
+	var payload struct {
+		Code int `json:"code"`
+		Data map[string]struct {
+			Day [][]any `json:"day"`
+		} `json:"data"`
+	}
+	if err := c.getJSON(ctx, requestURL, &payload); err != nil {
+		return nil, err
+	}
+	rows := payload.Data[symbol].Day
+	if payload.Code != 0 || len(rows) == 0 {
+		return nil, fmt.Errorf("ETF daily close identity unavailable or differs")
+	}
+	result := map[string]float64{}
+	for _, row := range rows {
+		if len(row) < 3 {
+			continue
+		}
+		day, _ := row[0].(string)
+		if _, err := time.Parse(time.DateOnly, day); err != nil || day < start || day > end {
+			continue
+		}
+		raw, _ := row[2].(string)
+		if price := etfNumber(raw); price != nil && *price > 0 {
+			result[day] = *price
+		}
+	}
+	return result, nil
+}
+
+func (c *Client) subscriptionDailyClosesEastMoney(ctx context.Context, code, exchange, start, end string) (map[string]float64, error) {
 	prefix := "1."
 	if exchange == "SZSE" {
 		prefix = "0."

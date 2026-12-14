@@ -40,7 +40,9 @@ export function loadETFSubscriptionSnapshot(config: BackendConfig): Promise<ETFS
 	const pending = requests.get(requestKey);
 	if (pending) return pending;
 	const controller = new AbortController();
-	const timer = window.setTimeout(() => controller.abort(), 36_000);
+	// 与后端 90 秒预算对齐：境外快照源要拉 44 个 series 文件，
+	// 36 秒会在半途 abort，表现为「只有十几天数据」而不是报错。
+	const timer = window.setTimeout(() => controller.abort(), 100_000);
 	const promise = requestJSON<ETFSubscriptionPayload>(config, '/api/v1/market/national-team-etfs/subscriptions', { signal: controller.signal }).then((payload) => {
 		if (!payload.meta.stale && isPayload(payload)) {
 			try { window.localStorage.setItem(key, JSON.stringify(payload)); } catch { /* Refresh works when storage is unavailable. */ }

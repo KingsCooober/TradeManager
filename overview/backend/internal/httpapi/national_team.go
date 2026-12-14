@@ -17,7 +17,9 @@ func (s *Server) etfSubscriptionsHandler(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusServiceUnavailable, "ETF subscription provider is unavailable")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
+	// 预算给足：境外快照源要拉 44 个 series 文件（22 只 × 2 年），外加交易所核验
+	// 与收盘价补抓。35 秒会在半途截断，表现为「只有十几天数据」而不是报错。
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	data, meta, err := loadMarketOverview(ctx, s.marketSnapshots, "etf-subscriptions", s.etfSubscriptions.ETFSubscriptions)
 	if err != nil {
