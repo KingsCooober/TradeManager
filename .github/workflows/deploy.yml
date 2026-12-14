@@ -15,6 +15,45 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      # scripts/easy-stock-server 在 .gitignore 里（不入库），服务器上也没装 Go，
+      # 所以必须在这里交叉编译再上传 —— 否则改了 overview/backend 推上去不会生效。
+      # 纯前端改动也会重编一次（约 1 分钟），换来「推了就一定是最新的」。
+      - name: 安装 Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: overview/backend/go.mod
+          cache-dependency-path: overview/backend/go.sum
+
+      # 产物名带 .new：上传与生效分离，避免覆盖正在运行的二进制。
+      - name: 交叉编译 easy-stock 后端
+        working-directory: overview/backend
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          go build -o "$GITHUB_WORKSPACE/easy-stock-server.new" ./cmd/server
+          chmod +x "$GITHUB_WORKSPACE/easy-stock-server.new"
+          echo "built: $(stat -c %s "$GITHUB_WORKSPACE/easy-stock-server.new") bytes"
+          head -c 4 "$GITHUB_WORKSPACE/easy-stock-server.new" | grep -q ELF \
+            || { echo "::error::交叉编译产物不是 ELF 二进制"; exit 1; }
+
+      # source 不带目录层级，直接落到 target 目录，路径无歧义。
+      - name: 上传二进制到服务器
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: 212.64.17.221
+          username: root
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          source: easy-stock-server.new
+          target: /var/www/trademanager/scripts/
+
+      # 顺序：同步代码 → 校验并换上二进制 → deploy.sh 重启 node
+      #      → overview-proxy 随 node 启动拉起新二进制 → 健康检查。
+      # deploy.sh 只 pkill node，easy-stock 是 node 的子进程，会一并结束再重新拉起。
       - name: SSH 部署到服务器
         uses: appleboy/ssh-action@v1.2.0
         with:
@@ -22,8 +61,37 @@ jobs:
           username: root
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           script: |
+            set -e
             cd /var/www/trademanager
             echo "[deploy] 同步代码到 origin/master..."
             git fetch origin master
             git reset --hard origin/master
+
+            echo "[deploy] 校验上传的二进制..."
+            test -f scripts/easy-stock-server.new || { echo "[deploy] ❌ 未找到上传的二进制"; exit 1; }
+            head -c 4 scripts/easy-stock-server.new | grep -q ELF \
+              || { echo "[deploy] ❌ 上传的不是 ELF 二进制"; exit 1; }
+            chmod +x scripts/easy-stock-server.new
+
+            echo "[deploy] 备份旧二进制..."
+            # 只保留最近 5 份自动备份（easy-stock-server.bak-YYYYmmdd-HHMMSS），
+            # 手工命名的历史备份（bak-1019 / bak-aequal 等）不动。
+            if [ -f scripts/easy-stock-server ]; then
+              cp -a scripts/easy-stock-server "scripts/easy-stock-server.bak-$(date +%Y%m%d-%H%M%S)" || true
+              ls -1t scripts/easy-stock-server.bak-2* 2>/dev/null | tail -n +6 | xargs -r rm -f || true
+            fi
+            mv -f scripts/easy-stock-server.new scripts/easy-stock-server
+
             bash scripts/deploy.sh
+
+            echo "[deploy] 校验 easy-stock 后端..."
+            for i in $(seq 1 20); do
+              if curl -sf -m 5 http://127.0.0.1:20081/api/health > /dev/null; then
+                echo "[deploy] ✅ easy-stock 后端已就绪"
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "[deploy] ❌ easy-stock 后端未响应，见 server/overview.log"
+            tail -20 server/overview.log || true
+            exit 1
