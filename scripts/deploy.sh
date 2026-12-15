@@ -31,18 +31,40 @@ fi
 echo "[deploy] 使用 node: $NODE_BIN ($($NODE_BIN -v 2>/dev/null))"
 
 echo "[deploy] 停止旧服务..."
-pkill -f 'node .*trademanager/server/server\.js' 2>/dev/null || true
-# ★ 必须确认端口真正释放：只 pkill + sleep 1 时，旧进程常在收尾中的 SQLite 事务里
-#   慢一拍退出，新进程紧接着 listen 会撞 EADDRINUSE 直接退出 —— 表现为「部署成功但
-#   线上还是旧代码」。这里最多等 15 秒直到 3000 端口无人监听。
-for i in $(seq 1 15); do
-  if ! ss -lnt 2>/dev/null | grep -q ':3000 '; then break; fi
-  sleep 1
+# ★ 这台服务器上 trade server 由 PM2 守护（pm2-root.service → pm2 resurrect →
+#   trademanager，autorestart=true）。直接 pkill 会被 PM2 立刻拉起来占住 3000，
+#   接着 nohup 起的新 node 全部撞 EADDRINUSE（曾因此部署失败、后端没起来）。
+#   所以：能识别到 PM2 托管的就交给 pm2 重启，否则退回 pkill + nohup。
+PM2_BIN=""
+for cand in /root/.nvm/versions/node/v22.22.2/bin/pm2 "$(command -v pm2 2>/dev/null || true)"; do
+  if [ -n "$cand" ] && [ -x "$cand" ]; then PM2_BIN="$cand"; break; fi
 done
-if ss -lnt 2>/dev/null | grep -q ':3000 '; then
-  echo "[deploy] ⚠ 3000 端口仍被占用，强制结束残留进程"
-  pkill -9 -f 'node .*trademanager/server/server\.js' 2>/dev/null || true
-  sleep 2
+PM2_APP=""
+if [ -n "$PM2_BIN" ]; then
+  # 找 pm_exec_path 指向本目录 server.js 的进程名
+  PM2_APP=$("$PM2_BIN" jlist 2>/dev/null | "$NODE_BIN" -e '
+    let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
+      try{const a=JSON.parse(s);const p=a.find(x=>(x.pm2_env||{}).pm_exec_path==="/var/www/trademanager/server/server.js");
+      if(p)console.log(p.name);}catch(e){}
+    });' 2>/dev/null || true)
+fi
+if [ -n "$PM2_APP" ]; then
+  echo "[deploy] 检测到 PM2 托管（$PM2_APP），用 pm2 重启"
+  "$PM2_BIN" restart "$PM2_APP" --update-env >/dev/null 2>&1 || true
+else
+  pkill -f 'node .*trademanager/server/server\.js' 2>/dev/null || true
+  # ★ 必须确认端口真正释放：只 pkill + sleep 1 时，旧进程常在收尾中的 SQLite 事务里
+  #   慢一拍退出，新进程紧接着 listen 会撞 EADDRINUSE 直接退出 —— 表现为「部署成功但
+  #   线上还是旧代码」。这里最多等 15 秒直到 3000 端口无人监听。
+  for i in $(seq 1 15); do
+    if ! ss -lnt 2>/dev/null | grep -q ':3000 '; then break; fi
+    sleep 1
+  done
+  if ss -lnt 2>/dev/null | grep -q ':3000 '; then
+    echo "[deploy] ⚠ 3000 端口仍被占用，强制结束残留进程"
+    pkill -9 -f 'node .*trademanager/server/server\.js' 2>/dev/null || true
+    sleep 2
+  fi
 fi
 
 # ★ easy-stock 后端必须单独收掉。它本是 node 的子进程、随 node 退出，
@@ -81,8 +103,16 @@ echo "[deploy] 启动新服务..."
 # 未设置时 server/auth.js 会在 server/.jwt-secret 生成并持久化一份本机专用密钥，
 # 该文件已 gitignore，不会被部署覆盖，因此重启后登录态依然有效。
 # 若站点走 HTTPS，建议同时导出 COOKIE_SECURE=1，让会话 Cookie 带上 Secure 标记。
-nohup "$NODE_BIN" server.js >> out.log 2>&1 < /dev/null &
-sleep 4
+if [ -n "$PM2_APP" ]; then
+  # 已经通过 pm2 restart 拉起（带 autorestart 兜底），不再手动 nohup 抢端口
+  for i in $(seq 1 30); do
+    if ss -lnt 2>/dev/null | grep -q ':3000 '; then break; fi
+    sleep 1
+  done
+else
+  nohup "$NODE_BIN" server.js >> out.log 2>&1 < /dev/null &
+  sleep 4
+fi
 
 if curl -sf http://localhost:3000/ > /dev/null; then
   NEW_PID=$(pgrep -f 'node .*trademanager/server/server\.js' | head -1)
