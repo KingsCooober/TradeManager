@@ -313,20 +313,25 @@ func (c *Client) etfSubscriptionsAt(ctx context.Context, now time.Time) (foundat
 		warnings []string
 	)
 	// 逐个候选累计：某源只补到一部分年份时继续试下一个，缓存跨源共享。
-	// 判定「够用」必须看实际拿到多少年份：raw 是按 22 只代码建的 map，
-	// 即使一只都没抓到也非空，用 len(raw)>0 会在半通源上提前 break，
-	// 把日历截成十几天（曾因此把 241 天压成 14 天）。
+	//
+	// 判定「够用」必须按**应有文件总数**（22 只 × 年份数）来算：
+	//   - 用 len(raw)>0 会在半通源上提前 break（raw 是按代码建的 map，一只没抓到也非空）；
+	//   - 用 >= 22 也不行：2 年时应有 44 个文件，够 22 个就 break 会让几只 ETF
+	//     缺掉最新一年的文件，覆盖率从 22/22 掉到 17/22（实测只有 14 天全覆盖）。
+	firstYear := from.AddDate(0, 0, -14).Year()
+	lastYear := to.Year()
+	expectedFiles := (lastYear - firstYear + 1) * len(nationalteam.SubscriptionCatalog())
 	var allWarnings []string
 	fetched := 0
 	for _, candidate := range bases {
 		// 单源预算给足：22 只 × 2 年共 44 个 series 文件，境外源单轮就要十几秒。
 		attemptCtx, cancel := context.WithTimeout(ctx, 28*time.Second)
-		raw, calendar, warnings = c.subscriptionSourceFiles(attemptCtx, candidate, revision, from.AddDate(0, 0, -14).Year(), to.Year())
+		raw, calendar, warnings = c.subscriptionSourceFiles(attemptCtx, candidate, revision, firstYear, lastYear)
 		cancel()
 		allWarnings = append(allWarnings, warnings...)
-		// 缓存跨候选共享，files 只增不减，用它衡量这一轮累计拿到的年份数。
+		// 缓存跨候选共享，files 只增不减，用它衡量这一轮累计拿到的文件数。
 		fetched = len(c.subscriptionData.files)
-		if len(calendar) >= 2 && fetched >= len(nationalteam.SubscriptionCatalog()) {
+		if len(calendar) >= 2 && fetched >= expectedFiles {
 			base = candidate
 			break
 		}
