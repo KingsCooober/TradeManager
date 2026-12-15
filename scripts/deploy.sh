@@ -45,6 +45,23 @@ if ss -lnt 2>/dev/null | grep -q ':3000 '; then
   sleep 2
 fi
 
+# ★ easy-stock 后端必须单独收掉。它本是 node 的子进程、随 node 退出，
+#   但 node 被 SIGKILL 或 exit handler 没跑完时它会变成 PPID=1 的孤儿，
+#   继续占着 20081 跑**已被替换的旧二进制**；新 node 的 overview-proxy
+#   探测到 20081 有响应就按「已在跑则复用」跳过拉起，于是永远不换新版
+#   （表现为「部署显示成功、二进制也换了，但线上还是旧行为」）。
+echo "[deploy] 停止 easy-stock 后端..."
+pkill -f 'scripts/easy-stock-server' 2>/dev/null || true
+for i in $(seq 1 10); do
+  if ! ss -lnt 2>/dev/null | grep -q ':20081 '; then break; fi
+  sleep 1
+done
+if ss -lnt 2>/dev/null | grep -q ':20081 '; then
+  echo "[deploy] ⚠ 20081 仍被占用，强制结束残留 easy-stock 进程"
+  pkill -9 -f 'scripts/easy-stock-server' 2>/dev/null || true
+  sleep 2
+fi
+
 # 成交额历史回填：market_history.amount_* 若为 0/NULL，会被前端百分位当成
 # 「历史最低样本」，把当天的估值温度分位从真实值抬高（线上曾因此 P68 显示成 P87）。
 # 这里在重启前跑一次全量校验式回填：无缺口时秒退，有缺口才联网补。
@@ -70,6 +87,18 @@ sleep 4
 if curl -sf http://localhost:3000/ > /dev/null; then
   NEW_PID=$(pgrep -f 'node .*trademanager/server/server\.js' | head -1)
   echo "[deploy] ✅ 部署成功，服务运行中 (PID: $NEW_PID)"
+  # easy-stock 由 overview-proxy 随 node 启动拉起；等它就绪再收尾，
+  # 否则部署日志说成功、行情总览其实还在冷启动。
+  for i in $(seq 1 20); do
+    if curl -sf -m 5 http://127.0.0.1:20081/api/health > /dev/null 2>&1; then
+      echo "[deploy] ✅ easy-stock 后端已就绪 (PID: $(pgrep -f 'scripts/easy-stock-server' | head -1))"
+      break
+    fi
+    if [ "$i" = "20" ]; then
+      echo "[deploy] ⚠ easy-stock 后端未就绪，见 server/overview.log"
+    fi
+    sleep 2
+  done
 else
   echo "[deploy] ❌ 服务未响应，请检查 server/out.log"
   tail -20 out.log || true
