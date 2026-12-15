@@ -55,15 +55,29 @@ fi
 #   overview-proxy 探测到 20081 有响应就按「已在跑则复用」跳过拉起，于是永远不换新版。
 #   （曾因此出现「部署显示成功、二进制也换了，但线上还是旧行为」。）
 #   放在 node 重启之后也不行：那会把新 node 刚拉起的新 easy-stock 又杀掉。
+#
+# ★ 不能用 pkill -f 'scripts/easy-stock-server'：CI 的 ssh-action 把整个脚本内联成
+#   `sh -c '...'` 执行，命令行里就含有这段字面量，pkill -f 会连 SSH 会话自己一起杀掉
+#   （实测退出码 143 = SIGTERM，部署步骤莫名失败）。改为锚定路径 + 排除自身进程。
 echo "[deploy] 停止 easy-stock 后端..."
-pkill -f 'scripts/easy-stock-server' 2>/dev/null || true
+stop_easy_stock() {
+  local sig="$1" pids p
+  pids=$(pgrep -f '^/var/www/trademanager/scripts/easy-stock-server(/main)?$' 2>/dev/null || true)
+  [ -z "$pids" ] && return 0
+  for p in $pids; do
+    [ "$p" = "$$" ] && continue
+    [ "$p" = "$PPID" ] && continue
+    kill "-$sig" "$p" 2>/dev/null || true
+  done
+}
+stop_easy_stock TERM
 for i in $(seq 1 10); do
   if ! ss -lnt 2>/dev/null | grep -q ':20081 '; then break; fi
   sleep 1
 done
 if ss -lnt 2>/dev/null | grep -q ':20081 '; then
   echo "[deploy] ⚠ 20081 仍被占用，强制结束残留 easy-stock 进程"
-  pkill -9 -f 'scripts/easy-stock-server' 2>/dev/null || true
+  stop_easy_stock KILL
   sleep 2
 fi
 
@@ -76,7 +90,18 @@ if [ -n "$PM2_APP" ]; then
   export PATH="$(dirname "$NODE_BIN"):$PATH"
   "$PM2_BIN" restart "$PM2_APP" --update-env >/dev/null 2>&1 || true
 else
-  pkill -f 'node .*trademanager/server/server\.js' 2>/dev/null || true
+  # 同样锚定匹配，避免匹配到 ssh-action 的内联命令行把当前会话一起杀掉。
+  stop_trade_server() {
+    local sig="$1" pids p
+    pids=$(pgrep -f '^node /var/www/trademanager/server/server\.js$' 2>/dev/null || true)
+    [ -z "$pids" ] && return 0
+    for p in $pids; do
+      [ "$p" = "$$" ] && continue
+      [ "$p" = "$PPID" ] && continue
+      kill "-$sig" "$p" 2>/dev/null || true
+    done
+  }
+  stop_trade_server TERM
   # ★ 必须确认端口真正释放：只 pkill + sleep 1 时，旧进程常在收尾中的 SQLite 事务里
   #   慢一拍退出，新进程紧接着 listen 会撞 EADDRINUSE 直接退出 —— 表现为「部署成功但
   #   线上还是旧代码」。这里最多等 15 秒直到 3000 端口无人监听。
@@ -86,7 +111,7 @@ else
   done
   if ss -lnt 2>/dev/null | grep -q ':3000 '; then
     echo "[deploy] ⚠ 3000 端口仍被占用，强制结束残留进程"
-    pkill -9 -f 'node .*trademanager/server/server\.js' 2>/dev/null || true
+    stop_trade_server KILL
     sleep 2
   fi
 fi
@@ -128,7 +153,7 @@ if curl -sf http://localhost:3000/ > /dev/null; then
   # 否则部署日志说成功、行情总览其实还在冷启动。
   for i in $(seq 1 20); do
     if curl -sf -m 5 http://127.0.0.1:20081/api/health > /dev/null 2>&1; then
-      echo "[deploy] ✅ easy-stock 后端已就绪 (PID: $(pgrep -f 'scripts/easy-stock-server' | head -1))"
+      echo "[deploy] ✅ easy-stock 后端已就绪 (PID: $(pgrep -f '^/var/www/trademanager/scripts/easy-stock-server' | head -1))"
       break
     fi
     if [ "$i" = "20" ]; then
