@@ -50,9 +50,6 @@ type settingsView struct {
 		EastMoneyCookie secretSettingStatus `json:"eastmoney_cookie"`
 		WeChatAPIToken  secretSettingStatus `json:"wechat_api_token"`
 	} `json:"credentials"`
-	ReviewAutomation struct {
-		Profiles []reviewSourceProfileView `json:"profiles"`
-	} `json:"review_automation"`
 	UpdatedAt     *time.Time        `json:"updated_at,omitempty"`
 	Notifications notificationsView `json:"notifications"`
 }
@@ -78,29 +75,6 @@ type llmProfileUpdate struct {
 	ClearAPIKey bool    `json:"clear_api_key"`
 }
 
-type reviewSourceProfileView struct {
-	ID          string              `json:"id"`
-	Source      string              `json:"source"`
-	Name        string              `json:"name"`
-	BaseURL     string              `json:"base_url"`
-	Credential  secretSettingStatus `json:"credential"`
-	SyncHour    int                 `json:"sync_hour"`
-	AutoAnalyze bool                `json:"auto_analyze"`
-	Enabled     bool                `json:"enabled"`
-}
-
-type reviewSourceProfileUpdate struct {
-	ID              string  `json:"id"`
-	Source          string  `json:"source"`
-	Name            string  `json:"name"`
-	BaseURL         string  `json:"base_url"`
-	Credential      *string `json:"credential"`
-	ClearCredential bool    `json:"clear_credential"`
-	SyncHour        int     `json:"sync_hour"`
-	AutoAnalyze     bool    `json:"auto_analyze"`
-	Enabled         bool    `json:"enabled"`
-}
-
 type settingsUpdateRequest struct {
 	AgentSettings      *agentSettingsUpdateRequest `json:"agent_settings"`
 	Notifications      *notificationsUpdate        `json:"notifications"`
@@ -123,9 +97,6 @@ type settingsUpdateRequest struct {
 		WeChatAPIToken  *string `json:"wechat_api_token"`
 	} `json:"credentials"`
 	ClearSecrets     []string `json:"clear_secrets"`
-	ReviewAutomation struct {
-		Profiles *[]reviewSourceProfileUpdate `json:"profiles"`
-	} `json:"review_automation"`
 }
 
 func (s *Server) settingsGet(w http.ResponseWriter, r *http.Request) {
@@ -272,29 +243,6 @@ func (s *Server) settingsUpdate(w http.ResponseWriter, r *http.Request) {
 			case "wechat_api_token":
 				values.Credentials.WeChatAPIToken = ""
 			}
-		}
-		if request.ReviewAutomation.Profiles != nil {
-			existing := map[string]appsettings.ReviewSourceProfile{}
-			for _, profile := range values.ReviewAutomation.Profiles {
-				existing[profile.ID] = profile
-			}
-			profiles := make([]appsettings.ReviewSourceProfile, 0, len(*request.ReviewAutomation.Profiles))
-			for index, input := range *request.ReviewAutomation.Profiles {
-				id := strings.TrimSpace(input.ID)
-				if id == "" {
-					id = fmt.Sprintf("%s-%d-%d", strings.TrimSpace(input.Source), time.Now().UnixNano(), index)
-				}
-				credential := existing[id].Credential
-				if input.Source == "xueqiu" {
-					credential = ""
-				} else if input.ClearCredential {
-					credential = ""
-				} else if input.Credential != nil && strings.TrimSpace(*input.Credential) != "" {
-					credential = strings.TrimSpace(*input.Credential)
-				}
-				profiles = append(profiles, appsettings.ReviewSourceProfile{ID: id, Source: strings.TrimSpace(input.Source), Name: strings.TrimSpace(input.Name), BaseURL: strings.TrimRight(strings.TrimSpace(input.BaseURL), "/"), Credential: credential, SyncHour: input.SyncHour, AutoAnalyze: input.AutoAnalyze, Enabled: input.Enabled})
-			}
-			values.ReviewAutomation.Profiles = profiles
 		}
 		modelChanged := previousModel.Provider != values.LLM.Provider || previousModel.BaseURL != values.LLM.BaseURL || previousModel.Model != values.LLM.Model || profileKeyUpdates[values.ActiveLLMProfileID] != nil || llmAPIKeyUpdate != nil
 		if (values.LLM.APIMode == "auto" || (agent.RuntimeID(values.AgentRuntime) == agent.Codex && (!agent.SupportsResponses(values.LLM) || modelChanged || agent.RuntimeID(previousRuntime) != agent.Codex))) && strings.TrimSpace(values.LLM.Model) != "" && strings.TrimSpace(values.LLM.BaseURL) != "" {
@@ -463,31 +411,6 @@ func (s *Server) validateSingleLLM(request settingsUpdateRequest) error {
 			return fmt.Errorf("模型响应等待时间必须在 %d 到 %d 秒之间", appsettings.MinLLMResponseTimeoutSeconds, appsettings.MaxLLMResponseTimeoutSeconds)
 		}
 	}
-	if request.ReviewAutomation.Profiles != nil {
-		if len(*request.ReviewAutomation.Profiles) > 100 {
-			return fmt.Errorf("too many review automation profiles")
-		}
-		for _, profile := range *request.ReviewAutomation.Profiles {
-			if profile.Source != "wechat" && profile.Source != "xueqiu" && profile.Source != "taoguba" {
-				return fmt.Errorf("unsupported review source: %s", profile.Source)
-			}
-			if strings.TrimSpace(profile.Name) == "" || len([]rune(profile.Name)) > 80 {
-				return fmt.Errorf("review profile name is required and must be at most 80 characters")
-			}
-			if profile.SyncHour < 0 || profile.SyncHour > 23 {
-				return fmt.Errorf("sync_hour must be between 0 and 23")
-			}
-			if baseURL := strings.TrimSpace(profile.BaseURL); baseURL != "" {
-				parsed, err := url.Parse(baseURL)
-				if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-					return fmt.Errorf("review profile base_url must be an http or https URL")
-				}
-			}
-			if profile.Credential != nil && len(*profile.Credential) > 16<<10 {
-				return fmt.Errorf("a review profile credential is too long")
-			}
-		}
-	}
 	secrets := []*string{
 		request.LLM.APIKey,
 		request.Credentials.TushareToken,
@@ -584,10 +507,6 @@ func (s *Server) buildSettingsView(values appsettings.Values) settingsView {
 	view.Credentials.XueqiuCookie = secretStatus(values.Credentials.XueqiuCookie)
 	view.Credentials.EastMoneyCookie = secretStatus(values.Credentials.EastMoneyCookie)
 	view.Credentials.WeChatAPIToken = secretStatus(values.Credentials.WeChatAPIToken)
-	view.ReviewAutomation.Profiles = make([]reviewSourceProfileView, 0, len(values.ReviewAutomation.Profiles))
-	for _, profile := range values.ReviewAutomation.Profiles {
-		view.ReviewAutomation.Profiles = append(view.ReviewAutomation.Profiles, reviewSourceProfileView{ID: profile.ID, Source: profile.Source, Name: profile.Name, BaseURL: profile.BaseURL, Credential: secretStatus(profile.Credential), SyncHour: profile.SyncHour, AutoAnalyze: profile.AutoAnalyze, Enabled: profile.Enabled})
-	}
 	return view
 }
 

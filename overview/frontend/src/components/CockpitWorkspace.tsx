@@ -1,4 +1,4 @@
-import { AlertTriangle, BarChart3, BookMarked, BookOpen, BrainCircuit, Bot, Flame, Gauge, LayoutDashboard, RefreshCw, Sparkles, WalletCards } from 'lucide-react';
+import { AlertTriangle, BarChart3, BookMarked, BrainCircuit, Bot, Flame, Gauge, LayoutDashboard, RefreshCw, Sparkles, WalletCards } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useId, useMemo, useState } from 'react';
 import type { BackendConfig, MarketEmotionHistory, MarketEmotionPoint, MarketIndexSnapshot, PortfolioInspectionJob, SourceHealth } from '../lib/backend';
@@ -33,7 +33,6 @@ const quickModules: Array<{ target: CockpitTarget; icon: ReactNode; detail: stri
 	{ target: 'themes', icon: <LayoutDashboard size={16} aria-hidden="true" />, detail: '主线题材与个股梯队' },
 	{ target: 'portfolio-inspection', icon: <WalletCards size={16} aria-hidden="true" />, detail: '持仓评分与优化建议' },
 	{ target: 'stock-ai', icon: <BrainCircuit size={16} aria-hidden="true" />, detail: '个股分级研究' },
-	{ target: 'reviews', icon: <BookOpen size={16} aria-hidden="true" />, detail: '大V观点与每日共识' },
 	{ target: 'mastery', icon: <BookMarked size={16} aria-hidden="true" />, detail: '游资心法资料库' },
 	{ target: 'ai', icon: <Bot size={16} aria-hidden="true" />, detail: '基于本地数据的 AI 对话' },
 ];

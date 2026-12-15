@@ -35,8 +35,7 @@ Hermes 与 Codex 是可选运行时。应用共享模型连接、Skills 与 MCP 
 | 市场结构 | 行业与题材融合、成分映射、相对强度、涨停梯队、晋级和情绪历史 | [sector/](../internal/sector/)、[narrative/](../internal/narrative/)、[limit_up_ladder.go](../internal/httpapi/limit_up_ladder.go)、[market_emotion.go](../internal/httpapi/market_emotion.go) |
 | 拐点评估 | 可解释锚点、环境与切换信号评估；另含离线回测和 ClickHouse 读取辅助代码 | [strategy/inflection/](../internal/strategy/inflection/) |
 | 个股研究 | 量化基线、分级 AI 研究、证据压缩、补证、引用与价格锚点校验、检查点和条件核验 | [stockanalysis/](../internal/stockanalysis/)、[stock_research.go](../internal/httpapi/stock_research.go) |
-| 持仓巡检 | 个股报告复用 / 共享任务 / 缺失补齐、组合事实计算、AI 评分、引用校验、恢复与明日预期 | [portfolioinspection/](../internal/portfolioinspection/)、[portfolio_research.go](../internal/httpapi/portfolio_research.go) |
-| 复盘 | 订阅采集、链接导入、公共复盘同步、作者观点归纳、共识与明日预期、次日验证 | [review/](../internal/review/)、[review_market_data.go](../internal/httpapi/review_market_data.go)、[review_validation.go](../internal/httpapi/review_validation.go) |
+| 持仓巡检 | 个股报告复用 / 共享任务 / 缺失补齐、组合事实计算、AI 评分、引用校验、恢复 | [portfolioinspection/](../internal/portfolioinspection/)、[portfolio_research.go](../internal/httpapi/portfolio_research.go) |
 | 游资心法 | 内置原文、远端资料缓存、上下文检索、Skill references 与 Hermes 记忆索引 | [methodology/](../internal/methodology/) |
 | Agent 服务 | 双运行时选择、配置事务、任务绑定、Prompt 与进度、Skills / MCP、思考能力、用量 | [service.go](../internal/agent/service.go)、[runtime.go](../internal/agent/runtime.go)、[codex.go](../internal/agent/codex.go) |
 | 设置与运行保障 | 模型配置、受控密钥读取、Token 统计、脱敏日志、更新备份与发行装配 | [appsettings/](../internal/appsettings/)、[token_usage.go](../internal/httpapi/token_usage.go)、[runtimelog/](../internal/runtimelog/)、[update-manager.cjs](../../desktop/update-manager.cjs)、[data-protection.cjs](../../desktop/data-protection.cjs)、[prepare-package.mjs](../../desktop/scripts/prepare-package.mjs) |
@@ -56,7 +55,7 @@ Hermes 与 Codex 是可选运行时。应用共享模型连接、Skills 与 MCP 
 
 `ResearchService` 管理后台任务、并发限流、取消和恢复；`ResearchStore` 保存任务、版本化证据、阶段检查点与后续条件核验。恢复时检查模型 / 思考配置、请求、提示词版本与证据摘要是否一致，已完成的模型阶段可以复用。报告绑定对话读取保存时点的快照，后续核验另存记录。
 
-持仓巡检通过 `ResolveForPortfolio` 优先复用 24 小时内成功的个股报告，或等待同一股票已运行的研究任务，缺失时才创建研究。组合刷新报价并计算仓位、现金、集中度等事实后，AI 按四个维度给出解释与评分，后端校验事实和报告来源引用并计算加权总分。组合等待结束不取消独立的共享个股研究任务。持仓明日预期另外结合大 V 综合复盘与个股研究生成情景报告。
+持仓巡检通过 `ResolveForPortfolio` 优先复用 24 小时内成功的个股报告，或等待同一股票已运行的研究任务，缺失时才创建研究。组合刷新报价并计算仓位、现金、集中度等事实后，AI 按四个维度给出解释与评分，后端校验事实和报告来源引用并计算加权总分。组合等待结束不取消独立的共享个股研究任务。
 
 关键入口：[stock_analysis.go](../internal/httpapi/stock_analysis.go)、[research.go](../internal/stockanalysis/research.go)、[research_levels.go](../internal/stockanalysis/research_levels.go)、[research_checkpoint.go](../internal/stockanalysis/research_checkpoint.go)、[research_reuse.go](../internal/stockanalysis/research_reuse.go)、[scoring.go](../internal/portfolioinspection/scoring.go)。
 
@@ -76,26 +75,21 @@ Hermes 与 Codex 是可选运行时。应用共享模型连接、Skills 与 MCP 
 
 ## 内容采集与调度
 
-雪球、淘股吧订阅优先通过桌面 Browser Bridge 读取已登录的 Electron 页面，Go 整理元数据、去重并归档原文。没有桌面桥接时，通过所选 Agent 与 `agent-browser` 复用导出的登录态进行采集。登录态按来源与配置隔离。
+游资心法优先使用包内资料，定时刷新远端缓存，并生成 Skills references 与 Hermes `MEMORY.md` 的资料索引。
 
-微信链接由本机 Python / FastAPI 解析服务或配置的兼容服务导入。当前内置服务支持已知文章链接解析；代码明确处理公众号历史文章列表不可用的状态。
+后端入口启动调度：市场情绪同步、板块资金流采样、游资心法缓存刷新、题材库日更、持仓巡检、监控引擎与驾驶舱巡检。个股研究与持仓巡检通过 API 提交后台任务，前端轮询进度；行情和 AI 交互使用 WebSocket。
 
-公共每日复盘由 `RemoteDailySync` 拉取清单与文章，验证结构和正文摘要后写入本地复盘库。游资心法优先使用包内资料，定时刷新远端缓存，并生成 Skills references 与 Hermes `MEMORY.md` 的资料索引。
-
-后端入口启动四类调度：订阅复盘同步、公共每日复盘同步、市场情绪同步与心法缓存刷新。个股研究、持仓巡检、综合复盘及次日验证通过 API 提交后台任务，前端轮询进度；行情和 AI 交互使用 WebSocket。
-
-关键入口：[automation.go](../internal/review/automation.go)、[remote_daily.go](../internal/review/remote_daily.go)、[daily_summary.go](../internal/review/daily_summary.go)、[daily_validation.go](../internal/review/daily_validation.go)、[xueqiu-browser-bridge.cjs](../../desktop/xueqiu-browser-bridge.cjs)、[taoguba-browser-bridge.cjs](../../desktop/taoguba-browser-bridge.cjs)、[wechat-service.cjs](../../desktop/wechat-service.cjs)。
+关键入口：[mastery.go](../internal/httpapi/mastery.go)、[market_emotion.go](../internal/httpapi/market_emotion.go)、[portfolio_inspection.go](../internal/httpapi/portfolio_inspection.go)。
 
 ## 本地持久化与运行保障
 
 | 存储 | 内容 |
 | --- | --- |
-| `reviews.db` | 作者、订阅、文章、分析、综合复盘、次日验证与任务记录 |
 | `stock-research.db` | 个股研究任务、证据快照版本、阶段检查点、报告复用索引与条件核验 |
-| `portfolio-inspections.db` | 持仓巡检、组合报告与明日预期任务 |
+| `portfolio-inspections.db` | 持仓巡检与组合报告 |
 | `market-emotion.db` | 情绪历史和同步状态 |
 | `theme-radar.db` | 开盘啦题材 / 涨停快照与渐进加载缓存 |
-| `settings.json` 与用量记录 | 应用设置、模型连接配置、复盘配置与 Token 统计 |
+| `settings.json` 与用量记录 | 应用设置、模型连接配置与 Token 统计 |
 | Hermes / Codex Home | 应用管理的 Agent 配置、Skills、运行时会话与历史；Hermes 资料记忆索引 |
 | 心法目录 / 浏览器会话 / 前端 localStorage | 原文缓存、登录态、对话记录、持仓草稿与界面偏好 |
 

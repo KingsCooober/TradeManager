@@ -6014,7 +6014,7 @@ a:focus-visible {
 	white-space: nowrap;
 }
 
-/* 模式导航与模型/思考设置合并成一行，样式对齐「大V复盘日记」的筛选行。 */
+/* 模式导航与模型/思考设置合并成一行，样式对齐各工作台的筛选行。 */
 .stock-ai-mode-row {
 	display: flex;
 	flex-wrap: wrap;

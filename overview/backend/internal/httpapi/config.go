@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"log"
-	"net/http"
 	"time"
 
 	"easy-stock/backend/internal/agent"
@@ -14,7 +13,6 @@ import (
 	"easy-stock/backend/internal/methodology"
 	"easy-stock/backend/internal/monitor"
 	"easy-stock/backend/internal/portfolioinspection"
-	"easy-stock/backend/internal/review"
 	"easy-stock/backend/internal/sectorflowsample"
 	"easy-stock/backend/internal/stockanalysis"
 	"easy-stock/backend/internal/strategy/inflection"
@@ -171,10 +169,6 @@ type InflectionEvaluator interface {
 	Evaluate(request inflection.EvaluationRequest) (inflection.Evaluation, error)
 }
 
-type ReviewImporter interface {
-	ImportURL(ctx context.Context, rawURL string) (review.Post, error)
-}
-
 type ETFDirectionMarketProvider interface {
 	ETFIndexSeries(context.Context, string, int) (foundation.ETFMarketSeries, error)
 	ETFSectorSeries(context.Context, string, int) (foundation.ETFMarketSeries, error)
@@ -213,7 +207,6 @@ type Config struct {
 	FuturesPosition          FuturesPositionProvider
 	MarketOverview           MarketOverviewProvider
 	Inflection               InflectionEvaluator
-	ReviewDBPath             string
 	PortfolioDBPath          string
 	StockResearchDBPath      string
 	// LocalReportsDBPath 指研报库（research-hub）的 research.db。
@@ -235,22 +228,14 @@ type Config struct {
 	SectorFlowSampleStore    *sectorflowsample.Store
 	SectorFlowSampleInterval time.Duration
 	DuanxianxiaBaseURL       string
-	WeChatAPIURL             string
-	ReviewHTTP               *http.Client
-	ReviewStore              *review.Store
 	PortfolioStore           *portfolioinspection.Store
 	MarketEmotionStore       *marketemotion.Store
-	ReviewImporter           ReviewImporter
 	SettingsPath             string
 	SettingsStore            *appsettings.Store
 	AIProviderStore          *aiproviders.Store
 	AIHub                    *aiproviders.Hub
 	AIHubListen              string
 	AILogin                  *aiproviders.LoginBroker
-	ReviewAutomation         *review.Automation
-	ReviewCalendar           review.TradingCalendar
-	RemoteDailyReviewURL     string
-	RemoteDailySync          *review.RemoteDailySync
 	AgentGateway             agent.Gateway
 	MasteryLibrary           *methodology.Library
 	Logger                   *log.Logger

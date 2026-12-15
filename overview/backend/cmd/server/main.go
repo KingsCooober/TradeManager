@@ -23,7 +23,6 @@ func main() {
 	if addr == "" {
 		addr = "127.0.0.1:20081"
 	}
-	reviewDBPath := os.Getenv("A_STOCK_REVIEW_DB")
 	portfolioDBPath := os.Getenv("A_STOCK_PORTFOLIO_DB")
 	stockResearchDBPath := os.Getenv("A_STOCK_RESEARCH_DB")
 	marketEmotionDBPath := os.Getenv("A_STOCK_MARKET_EMOTION_DB")
@@ -42,9 +41,6 @@ func main() {
 	dataDir := ""
 	if configDir, err := os.UserConfigDir(); err == nil {
 		dataDir = preferredDataDir(configDir)
-	}
-	if reviewDBPath == "" {
-		reviewDBPath = dataPath(dataDir, "reviews.db")
 	}
 	if settingsPath == "" {
 		settingsPath = dataPath(dataDir, "settings.json")
@@ -144,11 +140,9 @@ func main() {
 	server := httpapi.NewServer(httpapi.Config{
 		MonitorDBPath:            monitorDBPath,
 		Token:                    os.Getenv("A_STOCK_TOKEN"),
-		ReviewDBPath:             reviewDBPath,
 		PortfolioDBPath:          portfolioDBPath,
 		StockResearchDBPath:      stockResearchDBPath,
 		LocalReportsDBPath:       os.Getenv("A_STOCK_LOCAL_REPORTS_DB"),
-		RemoteDailyReviewURL:     os.Getenv("A_STOCK_DAILY_REVIEW_BASE_URL"),
 		MarketEmotionDBPath:      marketEmotionDBPath,
 		ThemeRadarDBPath:         themeRadarDBPath,
 		ThemeLibraryDBPath:       themeLibraryDBPath,
@@ -156,7 +150,6 @@ func main() {
 		SectorFlowSampleDBPath:   sectorFlowSampleDBPath,
 		SectorFlowSampleInterval: sectorFlowSampleInterval(),
 		DuanxianxiaBaseURL:       os.Getenv("A_STOCK_DUANXIANXIA_BASE_URL"),
-		WeChatAPIURL:             os.Getenv("A_STOCK_WECHAT_API_URL"),
 		SettingsPath:             settingsPath,
 		AIProviderStore:          providerStore,
 		AIHub:                    aiHub,
@@ -190,9 +183,6 @@ func main() {
 			log.Printf("level=info event=ai_provider_refresh provider=%s account=%s ok=%v message=%q", result.ProviderID, result.AccountID, result.OK, result.Message)
 		}
 	})
-	go server.RunReviewScheduler(ctx)
-	go server.RunDailySummaryScheduler(ctx)
-	go server.RunRemoteDailyReviewScheduler(ctx)
 	go server.RunMarketEmotionScheduler(ctx)
 	go server.RunSectorFlowSampler(ctx)
 	go server.RunMasteryScheduler(ctx)

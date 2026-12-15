@@ -27,7 +27,6 @@ func TestStockAIAnalysisEndpointBuildsTrendProfile(t *testing.T) {
 		SectorMap:      fakeSectorMapProvider{},
 		ThemeOverview:  stockAnalysisThemes{},
 		News:           stockAnalysisNews{},
-		ReviewDBPath:   ":memory:",
 		SettingsPath:   "",
 		MasteryLibrary: nil,
 		Logger:         log.New(&logs, "", 0),
@@ -122,7 +121,6 @@ func TestStockAIAnalysisEndpointSupportsNewListingWithOneKLine(t *testing.T) {
 		Realtime:      stockAnalysisNewListingRealtime{},
 		KLinePrimary:  stockAnalysisNewListingKLines{},
 		KLineFallback: stockAnalysisNewListingKLines{},
-		ReviewDBPath:  ":memory:",
 		SettingsPath:  "",
 	})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/stocks/ai-analysis", strings.NewReader(`{"symbol":"688836"}`))
@@ -176,7 +174,7 @@ func TestStockAIAnalysisQuickModeSkipsAllModelCalls(t *testing.T) {
 		Realtime: stockAnalysisRealtime{}, KLinePrimary: stockAnalysisKLines{}, KLineFallback: stockAnalysisKLines{},
 		LimitUp: stockAnalysisLimitUps{}, StockConcept: stockAnalysisCatalog{}, StockBusiness: stockAnalysisBusiness{},
 		ThemeOverview: stockAnalysisThemes{}, News: stockAnalysisNews{}, MarketOverview: &fakeMarketOverviewProvider{},
-		ReviewDBPath: ":memory:", SettingsPath: "", AgentGateway: gateway,
+		SettingsPath: "", AgentGateway: gateway,
 	})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/stocks/ai-analysis", strings.NewReader(`{"symbol":"600519","mode":"quick"}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -219,7 +217,7 @@ func TestStockAIAnalysisFullModeUsesCurrentModelWithToolFreeStages(t *testing.T)
 		Realtime: stockAnalysisRealtime{}, KLinePrimary: stockAnalysisKLines{}, KLineFallback: stockAnalysisKLines{},
 		LimitUp: stockAnalysisLimitUps{}, StockConcept: stockAnalysisCatalog{}, StockBusiness: stockAnalysisBusiness{},
 		ThemeOverview: stockAnalysisThemes{}, News: stockAnalysisNews{}, MarketOverview: &fakeMarketOverviewProvider{},
-		ReviewDBPath: ":memory:", SettingsPath: "", AgentGateway: gateway, Logger: log.New(&logs, "", 0),
+		SettingsPath: "", AgentGateway: gateway, Logger: log.New(&logs, "", 0),
 	})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/stocks/ai-analysis", strings.NewReader(`{"symbol":"600519","mode":"full"}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -261,7 +259,7 @@ func TestStockAIAnalysisFullModeUsesCurrentModelWithToolFreeStages(t *testing.T)
 const validHTTPResearchJSON = `{"headline":"完整研判完成","thesis":{"text":"量价结构需要进一步验证","kind":"inference","source_ids":["m-price"]},"support":[{"text":"统计来自历史日线","kind":"fact","source_ids":["m-price"]},{"text":"实时价格单独记录","kind":"fact","source_ids":["m-quote"]}],"counter":[],"alternatives":[],"main_conflict":"历史趋势不等同于未来表现","evidence_level":"limited","limitations":[],"conditions":[{"id":"c1","text":"等待后续公告","metric":"disclosure","window":"next_disclosure","source_ids":["m-price"]}],"invalidation_ids":["c1"],"scenarios":[],"decision":{"status":"no_plan","mode":"non_short","horizon":"swing","new_position":"观察","existing_position":"核实风险","reason":"缺少直接事件证据","price_plan":null},"baseline_relation":"insufficient","baseline_reason":"基线不包含未来事件"}`
 
 func TestStockAIAnalysisRejectsUnknownMode(t *testing.T) {
-	server := NewServer(Config{ReviewDBPath: ":memory:", SettingsPath: ""})
+	server := NewServer(Config{SettingsPath: ""})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/stocks/ai-analysis", strings.NewReader(`{"symbol":"600519","mode":"flash"}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()

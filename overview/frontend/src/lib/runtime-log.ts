@@ -31,7 +31,6 @@ export function runtimeFeatureForPath(pathname: string) {
 	if (pathname.startsWith('/api/v1/short-term')) return 'short-term';
 	if (pathname.startsWith('/api/v1/stocks/ai-analysis')) return 'stock-analysis';
 	if (pathname.startsWith('/api/v1/stocks')) return 'stocks';
-	if (pathname.startsWith('/api/v1/reviews')) return 'reviews';
 	if (pathname.startsWith('/api/v1/market') || pathname.startsWith('/api/v1/research')) return 'market-data';
 	if (pathname.startsWith('/api/v1/quotes')) return 'quotes';
 	if (pathname.startsWith('/api/v1/settings')) return 'settings';

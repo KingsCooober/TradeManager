@@ -27,7 +27,6 @@ func stockResearchTestConfig(gateway agent.Gateway) Config {
 		MarketOverview: &fakeMarketOverviewProvider{},
 		ThemeOverview:  stockAnalysisThemes{},
 		News:           stockAnalysisNews{},
-		ReviewDBPath:   ":memory:",
 		AgentGateway:   gateway,
 	}
 }
@@ -130,7 +129,7 @@ func TestResearchCollectsSecondFinancialSourceAndFallsBackWithoutInventingValues
 			primary = missingFinancialProvider{}
 		}
 		secondary := financialSupplementFixture{items: []foundation.StockFinancialEvidence{{Symbol: "600519.SH", ReportDate: "2026-06-30", Fields: map[string]float64{"revenue": 1000000000, "net_profit": 100000000}, Meta: foundation.SourceMeta{Source: "sina:financial-indicators"}}}}
-		server := NewServer(Config{Realtime: stockAnalysisRealtime{}, KLinePrimary: stockAnalysisKLines{}, KLineFallback: stockAnalysisKLines{}, LimitUp: stockAnalysisLimitUps{}, StockConcept: stockAnalysisCatalog{}, StockBusiness: primary, StockFinancialSupplement: secondary, MarketOverview: &fakeMarketOverviewProvider{}, ThemeOverview: stockAnalysisThemes{}, News: stockAnalysisNews{}, ReviewDBPath: ":memory:"})
+		server := NewServer(Config{Realtime: stockAnalysisRealtime{}, KLinePrimary: stockAnalysisKLines{}, KLineFallback: stockAnalysisKLines{}, LimitUp: stockAnalysisLimitUps{}, StockConcept: stockAnalysisCatalog{}, StockBusiness: primary, StockFinancialSupplement: secondary, MarketOverview: &fakeMarketOverviewProvider{}, ThemeOverview: stockAnalysisThemes{}, News: stockAnalysisNews{}})
 		_, snapshot, err := server.collectStockResearch(context.Background(), "600519.SH")
 		server.Close()
 		if err != nil {
@@ -185,7 +184,7 @@ func TestStockResearchCollectsFinancialHistoryAndFallsBackOnFailure(t *testing.T
 		if failed {
 			provider.err = errors.New("financial history unavailable")
 		}
-		server := NewServer(Config{Realtime: stockAnalysisRealtime{}, KLinePrimary: stockAnalysisKLines{}, KLineFallback: stockAnalysisKLines{}, LimitUp: stockAnalysisLimitUps{}, StockConcept: stockAnalysisCatalog{}, StockBusiness: provider, MarketOverview: &fakeMarketOverviewProvider{}, ThemeOverview: stockAnalysisThemes{}, News: stockAnalysisNews{}, ReviewDBPath: ":memory:"})
+		server := NewServer(Config{Realtime: stockAnalysisRealtime{}, KLinePrimary: stockAnalysisKLines{}, KLineFallback: stockAnalysisKLines{}, LimitUp: stockAnalysisLimitUps{}, StockConcept: stockAnalysisCatalog{}, StockBusiness: provider, MarketOverview: &fakeMarketOverviewProvider{}, ThemeOverview: stockAnalysisThemes{}, News: stockAnalysisNews{}})
 		_, snapshot, err := server.collectStockResearch(context.Background(), "600519.SH")
 		server.Close()
 		if err != nil {

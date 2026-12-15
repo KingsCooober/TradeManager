@@ -66,7 +66,7 @@ func (p *researchPeerKLines) KLine(ctx context.Context, symbol, period string, l
 
 func TestStockResearchCollectsBoundedPeerHistoryAndKeepsPartialEvidence(t *testing.T) {
 	provider := &researchPeerKLines{}
-	server := NewServer(Config{Realtime: stockAnalysisRealtime{}, KLinePrimary: provider, KLineFallback: provider, LimitUp: stockAnalysisLimitUps{}, StockConcept: researchPeerCatalog{}, StockBusiness: stockAnalysisBusiness{}, MarketOverview: &fakeMarketOverviewProvider{}, ThemeOverview: stockAnalysisThemes{}, News: stockAnalysisNews{}, ReviewDBPath: ":memory:"})
+	server := NewServer(Config{Realtime: stockAnalysisRealtime{}, KLinePrimary: provider, KLineFallback: provider, LimitUp: stockAnalysisLimitUps{}, StockConcept: researchPeerCatalog{}, StockBusiness: stockAnalysisBusiness{}, MarketOverview: &fakeMarketOverviewProvider{}, ThemeOverview: stockAnalysisThemes{}, News: stockAnalysisNews{}})
 	defer server.Close()
 	started := time.Now()
 	_, snapshot, err := server.collectStockResearch(context.Background(), "600519.SH")

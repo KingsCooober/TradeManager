@@ -10,7 +10,7 @@ import (
 )
 
 func TestPortfolioInspectionDeleteAPI(t *testing.T) {
-	server := NewServer(Config{ReviewDBPath: ":memory:", PortfolioDBPath: ":memory:", SettingsPath: ""})
+	server := NewServer(Config{PortfolioDBPath: ":memory:", SettingsPath: ""})
 	t.Cleanup(func() { server.Close() })
 	ctx := context.Background()
 	seedPortfolioResearch(t, server)

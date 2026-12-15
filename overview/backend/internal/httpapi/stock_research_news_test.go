@@ -67,7 +67,7 @@ func TestStockNewsSupplementPreservesEventTermsAndDates(t *testing.T) {
 
 func TestStockNewsFailureKeepsQuantitativeSnapshotAndRecordsGap(t *testing.T) {
 	provider := &stockNewsSearchFixture{err: errors.New("search offline")}
-	server := NewServer(Config{Realtime: stockAnalysisRealtime{}, KLinePrimary: stockAnalysisKLines{}, KLineFallback: stockAnalysisKLines{}, LimitUp: stockAnalysisLimitUps{}, StockBusiness: stockAnalysisBusiness{}, ThemeOverview: stockAnalysisThemes{}, MarketOverview: &fakeMarketOverviewProvider{}, News: stockAnalysisNews{}, StockNews: provider, ReviewDBPath: ":memory:"})
+	server := NewServer(Config{Realtime: stockAnalysisRealtime{}, KLinePrimary: stockAnalysisKLines{}, KLineFallback: stockAnalysisKLines{}, LimitUp: stockAnalysisLimitUps{}, StockBusiness: stockAnalysisBusiness{}, ThemeOverview: stockAnalysisThemes{}, MarketOverview: &fakeMarketOverviewProvider{}, News: stockAnalysisNews{}, StockNews: provider})
 	analysis, snapshot, err := server.collectStockResearch(context.Background(), "600519.SH")
 	if err != nil || snapshot == nil || analysis.Scorecard.Overall == 0 {
 		t.Fatalf("lost snapshot: %v", err)

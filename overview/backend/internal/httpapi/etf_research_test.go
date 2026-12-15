@@ -48,7 +48,7 @@ func (p etfRawFixture) RawKLine(_ context.Context, symbol, period string, limit 
 }
 
 func TestETFGenericAPICreationPersistenceAndStockIsolation(t *testing.T) {
-	server := NewServer(Config{ETF: etfDataFixture{}, ETFKLinePrimary: etfRawFixture{fail: true}, ETFKLineFallback: etfRawFixture{}, Realtime: stockAnalysisRealtime{}, KLinePrimary: stockAnalysisKLines{}, KLineFallback: stockAnalysisKLines{}, ReviewDBPath: ":memory:"})
+	server := NewServer(Config{ETF: etfDataFixture{}, ETFKLinePrimary: etfRawFixture{fail: true}, ETFKLineFallback: etfRawFixture{}, Realtime: stockAnalysisRealtime{}, KLinePrimary: stockAnalysisKLines{}, KLineFallback: stockAnalysisKLines{}})
 	defer server.Close()
 	call := func(method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -158,7 +158,7 @@ func TestETFDirectoryAndAIReportThroughGenericAPI(t *testing.T) {
 		}
 		return agent.PromptResult{Content: content}, nil
 	}}
-	server := NewServer(Config{ETF: etfEvidenceFixture{}, ETFKLinePrimary: etfRawFixture{}, ETFKLineFallback: etfRawFixture{}, StockDirectory: etfStockDirectoryFixture{}, Realtime: stockAnalysisRealtime{}, AgentGateway: gateway, ReviewDBPath: ":memory:"})
+	server := NewServer(Config{ETF: etfEvidenceFixture{}, ETFKLinePrimary: etfRawFixture{}, ETFKLineFallback: etfRawFixture{}, StockDirectory: etfStockDirectoryFixture{}, Realtime: stockAnalysisRealtime{}, AgentGateway: gateway})
 	defer server.Close()
 	w := httptest.NewRecorder()
 	server.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/instruments", nil))

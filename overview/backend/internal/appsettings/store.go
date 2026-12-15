@@ -54,24 +54,6 @@ type Credentials struct {
 	WeChatAPIToken  string `json:"wechat_api_token"`
 }
 
-type ReviewAutomation struct {
-	Profiles     []ReviewSourceProfile `json:"profiles"`
-	WeChatAPIURL string                `json:"wechat_api_url,omitempty"`
-	SyncHour     int                   `json:"sync_hour,omitempty"`
-	AutoAnalyze  bool                  `json:"auto_analyze,omitempty"`
-}
-
-type ReviewSourceProfile struct {
-	ID          string `json:"id"`
-	Source      string `json:"source"`
-	Name        string `json:"name"`
-	BaseURL     string `json:"base_url"`
-	Credential  string `json:"credential"`
-	SyncHour    int    `json:"sync_hour"`
-	AutoAnalyze bool   `json:"auto_analyze"`
-	Enabled     bool   `json:"enabled"`
-}
-
 type Values struct {
 	CockpitPatrolIntervalMinutes   int              `json:"cockpit_patrol_interval_minutes"`
 	CockpitPatrolIntervalChangedAt time.Time        `json:"cockpit_patrol_interval_changed_at,omitempty"`
@@ -81,7 +63,6 @@ type Values struct {
 	LLMProfiles                    []LLMProfile     `json:"llm_profiles,omitempty"`
 	ActiveLLMProfileID             string           `json:"active_llm_profile_id,omitempty"`
 	Credentials                    Credentials      `json:"credentials"`
-	ReviewAutomation               ReviewAutomation `json:"review_automation"`
 	Notifications                  Notifications    `json:"notifications"`
 	UpdatedAt                      time.Time        `json:"updated_at,omitempty"`
 }
@@ -123,7 +104,6 @@ func (s *Store) UpdatePrepared(update func(*Values) error, prepare func(Values) 
 	next := s.values
 	// Callbacks must never mutate slices owned by the previous snapshot.
 	next.LLMProfiles = append([]LLMProfile(nil), next.LLMProfiles...)
-	next.ReviewAutomation.Profiles = append([]ReviewSourceProfile(nil), next.ReviewAutomation.Profiles...)
 	if err := update(&next); err != nil {
 		return Values{}, err
 	}
@@ -161,13 +141,6 @@ func (s *Store) load() error {
 		return fmt.Errorf("decode settings: %w", err)
 	}
 	s.values.CockpitPatrolIntervalMinutes = NormalizeCockpitPatrolIntervalMinutes(s.values.CockpitPatrolIntervalMinutes)
-	var raw map[string]json.RawMessage
-	if json.Unmarshal(data, &raw) == nil {
-		if _, exists := raw["review_automation"]; !exists {
-			s.values.ReviewAutomation = defaultValues().ReviewAutomation
-		}
-	}
-	s.normalizeReviewProfiles()
 	s.normalizeLLMProfiles()
 	if err := os.Chmod(s.path, 0o600); err != nil {
 		return fmt.Errorf("secure settings permissions: %w", err)
@@ -234,33 +207,6 @@ func defaultValues() Values {
 		CockpitPatrolIntervalMinutes: DefaultCockpitPatrolIntervalMinutes,
 		CockpitAutoPatrolEnabled:     true,
 		Notifications:                Notifications{Events: NotificationEvents{StockResearch: true, PortfolioInspection: true, TaskFailed: true}},
-		ReviewAutomation: ReviewAutomation{Profiles: []ReviewSourceProfile{
-			{ID: "wechat-default", Source: "wechat", Name: "微信公众号默认配置", SyncHour: 7, AutoAnalyze: true, Enabled: true},
-			{ID: "xueqiu-default", Source: "xueqiu", Name: "雪球默认配置", BaseURL: "https://xueqiu.com", SyncHour: 7, AutoAnalyze: true, Enabled: true},
-			{ID: "taoguba-default", Source: "taoguba", Name: "淘股吧默认配置", BaseURL: "https://www.tgb.cn", SyncHour: 7, AutoAnalyze: true, Enabled: true},
-		}},
-	}
-}
-
-func (s *Store) normalizeReviewProfiles() {
-	if len(s.values.ReviewAutomation.Profiles) == 0 {
-		defaults := defaultValues().ReviewAutomation.Profiles
-		if strings.TrimSpace(s.values.ReviewAutomation.WeChatAPIURL) != "" {
-			defaults[0].BaseURL = s.values.ReviewAutomation.WeChatAPIURL
-			defaults[0].Credential = s.values.Credentials.WeChatAPIToken
-		}
-		if strings.TrimSpace(s.values.Credentials.XueqiuCookie) != "" {
-			defaults[1].Credential = s.values.Credentials.XueqiuCookie
-		}
-		if s.values.ReviewAutomation.SyncHour >= 0 {
-			for index := range defaults {
-				defaults[index].SyncHour = s.values.ReviewAutomation.SyncHour
-			}
-		}
-		for index := range defaults {
-			defaults[index].AutoAnalyze = s.values.ReviewAutomation.AutoAnalyze || s.values.UpdatedAt.IsZero()
-		}
-		s.values.ReviewAutomation.Profiles = defaults
 	}
 }
 

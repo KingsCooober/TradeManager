@@ -1,7 +1,7 @@
 import type { MarketEmotionHistory, MarketEmotionPoint, MarketIndexSnapshot, PortfolioInspectionJob, SourceHealth } from './backend';
 import { isSourceFailure, sourceHealthSummary } from './source-health';
 
-export type CockpitTarget = 'market' | 'limit-up' | 'themes' | 'portfolio-inspection' | 'stock-ai' | 'reviews' | 'mastery' | 'ai' | 'token-usage';
+export type CockpitTarget = 'market' | 'limit-up' | 'themes' | 'portfolio-inspection' | 'stock-ai' | 'mastery' | 'ai' | 'token-usage';
 
 export type AttentionLevel = 'danger' | 'warn' | 'info';
 
@@ -26,7 +26,6 @@ export const cockpitTargetLabels: Record<CockpitTarget, string> = {
 	themes: '趋势题材',
 	'portfolio-inspection': '持仓巡检',
 	'stock-ai': '个股分析',
-	reviews: '大V复盘',
 	mastery: '游资心法',
 	ai: 'AI 对话',
 	'token-usage': 'Token 统计',

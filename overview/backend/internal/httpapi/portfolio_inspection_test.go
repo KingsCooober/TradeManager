@@ -108,7 +108,7 @@ func TestPortfolioInspectionReusesReportsAndReturnsIndependentAIScore(t *testing
 		}
 		return agent.PromptResult{Content: portfolioScoreForPrompt(t, prompt)}, nil
 	}
-	server := NewServer(Config{Realtime: stockAnalysisRealtime{}, ReviewDBPath: ":memory:", PortfolioDBPath: ":memory:", SettingsPath: "", AgentGateway: gateway})
+	server := NewServer(Config{Realtime: stockAnalysisRealtime{}, PortfolioDBPath: ":memory:", SettingsPath: "", AgentGateway: gateway})
 	t.Cleanup(func() { server.Close() })
 	seedPortfolioResearch(t, server)
 	request := `{"portfolio_plan_id":"plan-a","portfolio_plan_name":"长线组合","trader_profile":"balanced","horizon":"medium","holdings":[{"symbol":"600519","weight_percent":60,"cost_price":1000}]}`
@@ -163,7 +163,7 @@ func TestPortfolioInspectionReusesReportsAndReturnsIndependentAIScore(t *testing
 	}
 }
 func TestPortfolioInspectionRejectsOverAllocation(t *testing.T) {
-	server := NewServer(Config{ReviewDBPath: ":memory:", PortfolioDBPath: ":memory:", SettingsPath: "", AgentGateway: &fakeAgentGateway{status: agent.Status{Available: true, Configured: true}}})
+	server := NewServer(Config{PortfolioDBPath: ":memory:", SettingsPath: "", AgentGateway: &fakeAgentGateway{status: agent.Status{Available: true, Configured: true}}})
 	t.Cleanup(func() { server.Close() })
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/portfolio-inspections", strings.NewReader(`{"trader_profile":"balanced","holdings":[{"symbol":"600519","weight_percent":60},{"symbol":"000858","weight_percent":50}]}`))
 	res := httptest.NewRecorder()

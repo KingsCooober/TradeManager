@@ -14,7 +14,7 @@ import (
 )
 
 func TestPortfolioScheduleAPI(t *testing.T) {
-	s := NewServer(Config{PortfolioDBPath: ":memory:", ReviewDBPath: ":memory:", SettingsPath: ""})
+	s := NewServer(Config{PortfolioDBPath: ":memory:", SettingsPath: ""})
 	defer s.Close()
 	request := `{"portfolio_plan_id":"plan","portfolio_plan_name":"测试","trader_profile":"balanced","holdings":[{"symbol":"600519.SH","weight_percent":50}]}`
 	body := `{"enabled":true,"interval":3,"unit":"days","start_date":"2026-10-11","time":"15:30","channels":[],"request":` + request + `}`

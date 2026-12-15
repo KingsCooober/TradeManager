@@ -34,7 +34,6 @@ import (
 	"easy-stock/backend/internal/providers/sina"
 	"easy-stock/backend/internal/providers/tdx"
 	"easy-stock/backend/internal/providers/tencent"
-	"easy-stock/backend/internal/review"
 	"easy-stock/backend/internal/runtimelog"
 	"easy-stock/backend/internal/sector"
 	"easy-stock/backend/internal/sectorflowsample"
@@ -98,16 +97,12 @@ type Server struct {
 	marketSnapshots          *marketOverviewCache
 	marketEmotion            *marketEmotionEngine
 	marketEmotionIntraday    *marketEmotionIntradayCache
-	reviewStore              *review.Store
 	portfolioStore           *portfolioinspection.Store
 	portfolioInspection      *portfolioinspection.Service
 	portfolioScheduler       *portfolioinspection.Scheduler
 	portfolioOptimization    *portfoliooptimization.Service
-	portfolioExpectation     *portfolioinspection.ExpectationService
 	stockResearchStore       *stockanalysis.ResearchStore
 	stockResearch            *stockanalysis.ResearchService
-	reviewImporter           ReviewImporter
-	wechatAPIURL             string
 	settingsStore            *appsettings.Store
 	aiProviders              *aiproviders.Store
 	aiHub                    *aiproviders.Hub
@@ -115,9 +110,6 @@ type Server struct {
 	aiLogin                  *aiproviders.LoginBroker
 	notificationSender       notificationSender
 	notifications            *notification.Dispatcher
-	reviewAutomation         *review.Automation
-	reviewScheduler          *review.DailyScheduler
-	remoteDailySync          *review.RemoteDailySync
 	agentGateway             agent.Gateway
 	usageGateway             agent.Gateway
 	masteryLibrary           *methodology.Library
@@ -288,17 +280,6 @@ func NewServer(config any) *Server {
 	if cfg.Inflection == nil {
 		cfg.Inflection = inflection.NewEngine(inflection.DefaultConfig())
 	}
-	if cfg.ReviewStore == nil {
-		store, err := review.OpenStore(cfg.ReviewDBPath)
-		if err == nil {
-			cfg.ReviewStore = store
-		} else if cfg.StrictPersistence {
-			startupErrors = append(startupErrors, fmt.Errorf("open review database: %w", err))
-			cfg.ReviewStore, _ = review.OpenStore(":memory:")
-		} else {
-			cfg.ReviewStore, _ = review.OpenStore(":memory:")
-		}
-	}
 	if cfg.MarketEmotionStore == nil {
 		store, err := marketemotion.OpenStore(cfg.MarketEmotionDBPath)
 		if err == nil {
@@ -347,9 +328,6 @@ func NewServer(config any) *Server {
 			store, _ = stockanalysis.OpenResearchStore(":memory:")
 		}
 		cfg.StockResearchStore = store
-	}
-	if cfg.ReviewHTTP == nil {
-		cfg.ReviewHTTP = &http.Client{Timeout: 90 * time.Second}
 	}
 	if cfg.SettingsStore == nil {
 		store, err := appsettings.Open(cfg.SettingsPath)
@@ -403,21 +381,6 @@ func NewServer(config any) *Server {
 	if service, ok := cfg.AgentGateway.(*agent.Service); ok {
 		service.RestoreSelection(cfg.SettingsStore.Snapshot().AgentRuntime)
 	}
-	if cfg.ReviewImporter == nil {
-		cfg.ReviewImporter = review.NewImporter(cfg.ReviewHTTP, cfg.WeChatAPIURL)
-	}
-	if cfg.ReviewAutomation == nil {
-		cfg.ReviewAutomation = review.NewAutomation(cfg.ReviewStore, cfg.ReviewImporter, cfg.SettingsStore, cfg.ReviewHTTP, cfg.WeChatAPIURL, usageGateway)
-	}
-	if dailyMarketProvider := newReviewDailyMarketProvider(cfg.MarketOverview); dailyMarketProvider != nil {
-		cfg.ReviewAutomation.SetDailyMarketProvider(dailyMarketProvider)
-	}
-	if cfg.RemoteDailySync == nil {
-		cfg.RemoteDailySync = review.NewRemoteDailySync(cfg.ReviewStore, review.RemoteDailySyncConfig{
-			BaseURL: cfg.RemoteDailyReviewURL,
-			Client:  cfg.ReviewHTTP,
-		})
-	}
 	aStockBars := newKLineChain(append(stockBarSources, cfg.KLineFallback)...)
 	s := &Server{
 		stockSuggest:            eastMoneyClient,
@@ -460,11 +423,8 @@ func NewServer(config any) *Server {
 		hotStockRanks:            newHotStockRankCache(2 * time.Minute),
 		marketSnapshots:          newMarketOverviewCache(45 * time.Second),
 		marketEmotionIntraday:    newMarketEmotionIntradayCache(marketEmotionIntradayTTL),
-		reviewStore:              cfg.ReviewStore,
 		portfolioStore:           cfg.PortfolioStore,
 		stockResearchStore:       cfg.StockResearchStore,
-		reviewImporter:           cfg.ReviewImporter,
-		wechatAPIURL:             strings.TrimSpace(cfg.WeChatAPIURL),
 		settingsStore:            cfg.SettingsStore,
 		aiProviders:              cfg.AIProviderStore,
 		aiHub:                    cfg.AIHub,
@@ -472,8 +432,6 @@ func NewServer(config any) *Server {
 		aiLogin:                  cfg.AILogin,
 		notificationSender:       notification.NewSender(),
 		ladderThemeAI:            newLadderThemeAI(cfg.SettingsPath),
-		reviewAutomation:         cfg.ReviewAutomation,
-		remoteDailySync:          cfg.RemoteDailySync,
 		agentGateway:             cfg.AgentGateway,
 		usageGateway:             usageGateway,
 		masteryLibrary:           cfg.MasteryLibrary,
@@ -592,13 +550,7 @@ func NewServer(config any) *Server {
 	s.portfolioInspection.ConfigureCompletion(s.notifyPortfolioInspection)
 	s.portfolioInspection.ConfigureResearch(s.resolvePortfolioResearch, s.refreshPortfolioQuotes)
 	s.portfolioScheduler = portfolioinspection.NewScheduler(cfg.PortfolioStore, s.portfolioInspection)
-	if cfg.ReviewCalendar == nil {
-		cfg.ReviewCalendar = review.NewExchangeCalendar(cfg.ReviewStore, cfg.ReviewHTTP)
-	}
-	s.reviewScheduler = review.NewDailyScheduler(cfg.ReviewStore, s.reviewAutomation, cfg.ReviewCalendar)
-	s.reviewAutomation.SetDailySummaryCompleted(s.notifyDailySummary)
 	s.portfolioOptimization = portfoliooptimization.NewService(cfg.PortfolioStore, usageGateway, portfoliooptimization.Dependencies{Collect: s.collectOptimizationUniverse, Research: s.resolvePortfolioResearch, Quotes: s.refreshOptimizationQuotes})
-	s.portfolioExpectation = portfolioinspection.NewExpectationService(cfg.PortfolioStore, cfg.ReviewStore, usageGateway, s.analyzeStock, cfg.Logger, s.analyzeHoldingResearch)
 	s.themeIndex = cfg.ThemeIndex
 	if s.themeIndex == nil {
 		// 题材成分股收益用前复权日线：主源走「通达信 → 东财」链，腾讯兜底。
@@ -643,9 +595,6 @@ func (s *Server) Close() error {
 	if s.emotionProgress != nil {
 		s.emotionProgress.close()
 	}
-	if s.reviewScheduler != nil {
-		s.reviewScheduler.Close()
-	}
 	if s.portfolioScheduler != nil {
 		s.portfolioScheduler.Close()
 	}
@@ -670,9 +619,6 @@ func (s *Server) Close() error {
 	}
 	if s.stockResearchStore != nil {
 		closeErrors = append(closeErrors, s.stockResearchStore.Close())
-	}
-	if s.reviewStore != nil {
-		closeErrors = append(closeErrors, s.reviewStore.Close())
 	}
 	if s.marketEmotionStore != nil {
 		closeErrors = append(closeErrors, s.marketEmotionStore.Close())
@@ -709,22 +655,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mux.ServeHTTP(loggedWriter, r)
-}
-
-func (s *Server) RunReviewScheduler(ctx context.Context) {
-	if s.reviewAutomation != nil {
-		s.logSchedulerLifecycle(ctx, "reviews", "subscription_sync", func() {
-			s.reviewAutomation.RunScheduler(ctx, s.logger)
-		})
-	}
-}
-
-func (s *Server) RunRemoteDailyReviewScheduler(ctx context.Context) {
-	if s.remoteDailySync != nil {
-		s.logSchedulerLifecycle(ctx, "reviews", "remote_daily_sync", func() {
-			s.remoteDailySync.Run(ctx, s.logger)
-		})
-	}
 }
 
 func (s *Server) RunMarketEmotionScheduler(ctx context.Context) {
@@ -873,35 +803,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/v1/portfolio-inspections/{id}/resume", s.portfolioInspectionResume)
 	s.mux.HandleFunc("POST /api/v1/portfolio-inspections/{id}/bind-plan", s.portfolioInspectionBindPlan)
 	s.mux.HandleFunc("POST /api/v1/portfolio-inspections/{id}/cancel", s.portfolioInspectionCancel)
-	s.mux.HandleFunc("POST /api/v1/reviews/portfolio-expectations", s.portfolioExpectationCreate)
-	s.mux.HandleFunc("GET /api/v1/reviews/portfolio-expectations/latest", s.portfolioExpectationLatest)
-	s.mux.HandleFunc("GET /api/v1/reviews/portfolio-expectations/{id}", s.portfolioExpectationGet)
-	s.mux.HandleFunc("GET /api/v1/reviews/sources", s.reviewSources)
-	s.mux.HandleFunc("GET /api/v1/reviews/authors", s.reviewAuthors)
-	s.mux.HandleFunc("DELETE /api/v1/reviews/authors/{id}", s.reviewAuthorDelete)
-	s.mux.HandleFunc("GET /api/v1/reviews/posts", s.reviewPosts)
-	s.mux.HandleFunc("GET /api/v1/reviews/posts/{id}", s.reviewPost)
-	s.mux.HandleFunc("DELETE /api/v1/reviews/posts/{id}", s.reviewPostDelete)
-	s.mux.HandleFunc("GET /api/v1/reviews/daily-summary/schedule", s.reviewScheduleGet)
-	s.mux.HandleFunc("PUT /api/v1/reviews/daily-summary/schedule", s.reviewScheduleSave)
-	s.mux.HandleFunc("GET /api/v1/reviews/daily-summary", s.reviewDailySummaryGet)
-	s.mux.HandleFunc("GET /api/v1/reviews/daily-summary/history", s.reviewDailySummaryHistory)
-	s.mux.HandleFunc("POST /api/v1/reviews/daily-summary/anonymize", s.reviewDailySummaryAnonymize)
-	s.mux.HandleFunc("GET /api/v1/reviews/daily-summary/window", s.reviewDailySummaryWindow)
-	s.mux.HandleFunc("GET /api/v1/reviews/daily-summary/status", s.reviewDailySummaryStatus)
-	s.mux.HandleFunc("POST /api/v1/reviews/daily-summary", s.reviewDailySummaryCreate)
-	s.mux.HandleFunc("GET /api/v1/reviews/daily-validation", s.reviewDailyValidation)
-	s.mux.HandleFunc("GET /api/v1/reviews/daily-validation/status", s.reviewDailyValidationStatus)
-	s.mux.HandleFunc("POST /api/v1/reviews/daily-validation", s.reviewDailyValidationCreate)
-	s.mux.HandleFunc("POST /api/v1/reviews/import", s.reviewImport)
-	s.mux.HandleFunc("GET /api/v1/reviews/subscriptions", s.reviewSubscriptions)
-	s.mux.HandleFunc("POST /api/v1/reviews/subscriptions", s.reviewSubscriptionCreate)
-	s.mux.HandleFunc("DELETE /api/v1/reviews/subscriptions/{id}", s.reviewSubscriptionDelete)
-	s.mux.HandleFunc("POST /api/v1/reviews/sync", s.reviewSyncAll)
-	s.mux.HandleFunc("POST /api/v1/reviews/subscriptions/{id}/sync", s.reviewSyncOne)
-	s.mux.HandleFunc("POST /api/v1/reviews/posts/{id}/analyze", s.reviewAnalyzePost)
-	s.mux.HandleFunc("GET /api/v1/reviews/remote-daily/status", s.reviewRemoteDailyStatus)
-	s.mux.HandleFunc("POST /api/v1/reviews/remote-daily/sync", s.reviewRemoteDailySync)
 	s.mux.HandleFunc("GET /api/v1/monitor/overview", s.monitorOverview)
 	s.mux.HandleFunc("GET /api/v1/monitor/stream", s.monitorStreamHandler)
 	s.mux.HandleFunc("GET /api/v1/monitor/targets", s.monitorTargets)
@@ -981,6 +882,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/cockpit/briefs/{id}", s.cockpitBrief)
 	s.mux.HandleFunc("POST /api/v1/cockpit/briefs", s.cockpitRun)
 	s.mux.HandleFunc("GET /api/v1/ws/stream", s.stream)
+}
+
+// contextWithTimeout 给单个请求挂上超时上下文，取消时随响应一并释放。
+func contextWithTimeout(r *http.Request, timeout time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(r.Context(), timeout)
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
