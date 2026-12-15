@@ -48,8 +48,32 @@ if [ -n "$PM2_BIN" ]; then
       if(p)console.log(p.name);}catch(e){}
     });' 2>/dev/null || true)
 fi
+
+# ★ easy-stock 后端必须单独收掉，且要在 node 重启**之前**。
+#   它本是 node 的子进程、随 node 退出，但 node 被 SIGKILL 或 exit handler 没跑完时
+#   它会变成 PPID=1 的孤儿，继续占着 20081 跑**已被替换的旧二进制**；新 node 的
+#   overview-proxy 探测到 20081 有响应就按「已在跑则复用」跳过拉起，于是永远不换新版。
+#   （曾因此出现「部署显示成功、二进制也换了，但线上还是旧行为」。）
+#   放在 node 重启之后也不行：那会把新 node 刚拉起的新 easy-stock 又杀掉。
+echo "[deploy] 停止 easy-stock 后端..."
+pkill -f 'scripts/easy-stock-server' 2>/dev/null || true
+for i in $(seq 1 10); do
+  if ! ss -lnt 2>/dev/null | grep -q ':20081 '; then break; fi
+  sleep 1
+done
+if ss -lnt 2>/dev/null | grep -q ':20081 '; then
+  echo "[deploy] ⚠ 20081 仍被占用，强制结束残留 easy-stock 进程"
+  pkill -9 -f 'scripts/easy-stock-server' 2>/dev/null || true
+  sleep 2
+fi
+
 if [ -n "$PM2_APP" ]; then
   echo "[deploy] 检测到 PM2 托管（$PM2_APP），用 pm2 重启"
+  # ★ 必须把 v22 的 bin 目录放到 PATH 最前：PM2 用 exec_interpreter=node 拉子进程，
+  #   找不到 v22 的 node 时会退回 /usr/bin/node（v18）—— 而 sqlite3 原生模块是为 v22
+  #   编译的，v18 加载即崩，PM2 于是反复重启（实测 restarts 涨到 1800+、站点 000）。
+  #   pm2 自身是 v22 起的守护进程，但 restart 出来的子进程按当前 PATH 解析 node。
+  export PATH="$(dirname "$NODE_BIN"):$PATH"
   "$PM2_BIN" restart "$PM2_APP" --update-env >/dev/null 2>&1 || true
 else
   pkill -f 'node .*trademanager/server/server\.js' 2>/dev/null || true
@@ -65,23 +89,6 @@ else
     pkill -9 -f 'node .*trademanager/server/server\.js' 2>/dev/null || true
     sleep 2
   fi
-fi
-
-# ★ easy-stock 后端必须单独收掉。它本是 node 的子进程、随 node 退出，
-#   但 node 被 SIGKILL 或 exit handler 没跑完时它会变成 PPID=1 的孤儿，
-#   继续占着 20081 跑**已被替换的旧二进制**；新 node 的 overview-proxy
-#   探测到 20081 有响应就按「已在跑则复用」跳过拉起，于是永远不换新版
-#   （表现为「部署显示成功、二进制也换了，但线上还是旧行为」）。
-echo "[deploy] 停止 easy-stock 后端..."
-pkill -f 'scripts/easy-stock-server' 2>/dev/null || true
-for i in $(seq 1 10); do
-  if ! ss -lnt 2>/dev/null | grep -q ':20081 '; then break; fi
-  sleep 1
-done
-if ss -lnt 2>/dev/null | grep -q ':20081 '; then
-  echo "[deploy] ⚠ 20081 仍被占用，强制结束残留 easy-stock 进程"
-  pkill -9 -f 'scripts/easy-stock-server' 2>/dev/null || true
-  sleep 2
 fi
 
 # 成交额历史回填：market_history.amount_* 若为 0/NULL，会被前端百分位当成

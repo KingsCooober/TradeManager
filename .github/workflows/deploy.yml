@@ -11,55 +11,101 @@ concurrency:
   group: deploy-production
   cancel-in-progress: false
 
+# 发布滚动 release 需要写 contents（创建/删除 release 资产）
+permissions:
+  contents: write
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      # scripts/easy-stock-server 在 .gitignore 里（不入库），服务器上也没装 Go，
-      # 所以必须在这里交叉编译再上传 —— 否则改了 overview/backend 推上去不会生效。
-      # 纯前端改动也会重编一次（约 1 分钟），换来「推了就一定是最新的」。
+      # ── D：只有后端真的变了才重新编译上传 ─────────────────────────────
+      # 上一版每次 push 都编一次，而且从 runner 直传 51MB 到腾讯云服务器只有
+      # ~10-30 KB/s（实测 28 分钟一趟）。这里先判断本次 push 是否触及后端源码，
+      # 没触及就跳过编译上传，直接走 SSH 同步代码 + 重启。
+      - name: 判断后端是否需要重新构建
+        id: backend_changed
+        run: |
+          set -e
+          if [ "${{ github.event_name }}" != "push" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "非 push 触发（手动 workflow_dispatch），构建后端"
+            exit 0
+          fi
+          BEFORE="${{ github.event.before }}"
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "首次 push 或无法取得 before，构建后端"
+            exit 0
+          fi
+          if git diff --name-only "$BEFORE" "${{ github.sha }}" -- \
+               'overview/backend' 'overview/package.json' 'overview/package-lock.json' | grep -q .; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "后端有改动，构建"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "后端未改动，跳过编译上传"
+          fi
+
       - name: 安装 Go
+        if: steps.backend_changed.outputs.changed == 'true'
         uses: actions/setup-go@v5
         with:
           go-version-file: overview/backend/go.mod
           cache-dependency-path: overview/backend/go.sum
 
-      # 产物名带 .new：上传与生效分离，避免覆盖正在运行的二进制。
-      - name: 交叉编译 easy-stock 后端
-        working-directory: overview/backend
+      # ── A：编译产物不再从 runner scp，改由服务器自己拉 ──────────────────
+      # 把产物切成 8MB 一块，连同 parts.txt（清单）和 sha256.txt 放进一个
+      # 「滚动 release」（固定 tag easy-stock-backend，每次先清旧资产再上传）。
+      # 服务器端用镜像拉取（ghfast.top / hk.gh-proxy.com / gh-proxy.com，
+      # 实测 0.5-0.9 MB/s，比 runner 直传快 30-100 倍），逐通道校验 sha256。
+      - name: 发布后端产物到滚动 Release
+        if: steps.backend_changed.outputs.changed == 'true'
         env:
-          CGO_ENABLED: '0'
-          GOOS: linux
-          GOARCH: amd64
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          go build -o "$GITHUB_WORKSPACE/easy-stock-server.new" ./cmd/server
+          set -e
+          cd overview/backend
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$GITHUB_WORKSPACE/easy-stock-server.new" ./cmd/server
           chmod +x "$GITHUB_WORKSPACE/easy-stock-server.new"
           echo "built: $(stat -c %s "$GITHUB_WORKSPACE/easy-stock-server.new") bytes"
-          head -c 4 "$GITHUB_WORKSPACE/easy-stock-server.new" | grep -q ELF \
-            || { echo "::error::交叉编译产物不是 ELF 二进制"; exit 1; }
+          head -c 4 "$GITHUB_WORKSPACE/easy-stock-server.new" | grep -q ELF || { echo "::error::产物不是 ELF"; exit 1; }
 
-      # source 不带目录层级，直接落到 target 目录，路径无歧义。
-      - name: 上传二进制到服务器
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: 212.64.17.221
-          username: root
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          source: easy-stock-server.new
-          target: /var/www/trademanager/scripts/
+          # 切块（8MB/块，-d 数字后缀 -a 3 → part-000、part-001…）
+          rm -rf "$GITHUB_WORKSPACE/parts"
+          mkdir -p "$GITHUB_WORKSPACE/parts"
+          split -b 8m -d -a 3 "$GITHUB_WORKSPACE/easy-stock-server.new" "$GITHUB_WORKSPACE/parts/easy-stock-server.part-"
+          ls "$GITHUB_WORKSPACE/parts" | sort > "$GITHUB_WORKSPACE/parts.txt"
+          sha256sum "$GITHUB_WORKSPACE/easy-stock-server.new" | awk '{print $1}' > "$GITHUB_WORKSPACE/sha256.txt"
+          echo "parts:"; cat "$GITHUB_WORKSPACE/parts.txt"
+          echo "sha256:"; cat "$GITHUB_WORKSPACE/sha256.txt"
 
-      # 顺序：同步代码 → 校验并换上二进制 → deploy.sh 重启 node
-      #      → overview-proxy 随 node 启动拉起新二进制 → 健康检查。
-      # deploy.sh 只 pkill node，easy-stock 是 node 的子进程，会一并结束再重新拉起。
+          TAG="easy-stock-backend"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "easy-stock backend (rolling)" \
+              --notes "滚动发布：每次后端改动覆盖此 release 的资产" --prerelease
+          fi
+          # 清掉上一轮的旧分块（否则旧 part-00N 会残留，合并时串数据）
+          gh release view "$TAG" --json assets --jq '.assets[].name' | while read -r name; do
+            if [ -n "$name" ]; then gh release delete-asset "$TAG" "$name" -y || true; fi
+          done
+          # 上传新分块 + 清单 + 校验和
+          gh release upload "$TAG" "$GITHUB_WORKSPACE"/parts/* "$GITHUB_WORKSPACE/parts.txt" "$GITHUB_WORKSPACE/sha256.txt" --clobber
+
       - name: SSH 部署到服务器
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          BACKEND_CHANGED: ${{ steps.backend_changed.outputs.changed }}
         with:
           host: 212.64.17.221
           username: root
           key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: BACKEND_CHANGED
           script: |
             set -e
             cd /var/www/trademanager
@@ -67,20 +113,65 @@ jobs:
             git fetch origin master
             git reset --hard origin/master
 
-            echo "[deploy] 校验上传的二进制..."
-            test -f scripts/easy-stock-server.new || { echo "[deploy] ❌ 未找到上传的二进制"; exit 1; }
-            head -c 4 scripts/easy-stock-server.new | grep -q ELF \
-              || { echo "[deploy] ❌ 上传的不是 ELF 二进制"; exit 1; }
-            chmod +x scripts/easy-stock-server.new
+            # ── A：后端有改动时由服务器自己拉二进制（镜像优先，sha256 校验）──
+            if [ "$BACKEND_CHANGED" = "true" ]; then
+              echo "[deploy] 服务器拉取新后端二进制..."
+              URL_BASE="https://github.com/KingsCooober/TradeManager/releases/download/easy-stock-backend"
+              TMPDIR=$(mktemp -d /tmp/es-dl.XXXXXX)
+              trap 'rm -rf "$TMPDIR"' EXIT
+              DL_OK=0
+              for prefix in "https://ghfast.top/" "https://hk.gh-proxy.com/" "https://gh-proxy.com/" ""; do
+                echo "[deploy] 通道: ${prefix:-github 直连}"
+                rm -f "$TMPDIR"/part-* "$TMPDIR"/parts.txt "$TMPDIR"/sha256.txt
+                if ! curl -sfL -m 60 -o "$TMPDIR/parts.txt" "${prefix}${URL_BASE}/parts.txt"; then
+                  echo "  取不到 parts.txt，换通道"; continue
+                fi
+                ok=1
+                while IFS= read -r name; do
+                  [ -z "$name" ] && continue
+                  if ! curl -sfL -m 300 -o "$TMPDIR/$name" "${prefix}${URL_BASE}/${name}"; then
+                    echo "  part $name 下载失败，换通道"; ok=0; break
+                  fi
+                done < "$TMPDIR/parts.txt"
+                [ "$ok" = "1" ] || continue
 
-            echo "[deploy] 备份旧二进制..."
-            # 只保留最近 5 份自动备份（easy-stock-server.bak-YYYYmmdd-HHMMSS），
-            # 手工命名的历史备份（bak-1019 / bak-aequal 等）不动。
-            if [ -f scripts/easy-stock-server ]; then
-              cp -a scripts/easy-stock-server "scripts/easy-stock-server.bak-$(date +%Y%m%d-%H%M%S)" || true
-              ls -1t scripts/easy-stock-server.bak-2* 2>/dev/null | tail -n +6 | xargs -r rm -f || true
+                # 按清单顺序合并
+                : > "$TMPDIR/easy-stock-server.new"
+                while IFS= read -r name; do
+                  [ -z "$name" ] && continue
+                  cat "$TMPDIR/$name" >> "$TMPDIR/easy-stock-server.new"
+                done < "$TMPDIR/parts.txt"
+
+                # sha256 校验（失败换下一个通道，避免镜像返回错误页被当成成功）
+                if curl -sfL -m 60 -o "$TMPDIR/sha256.txt" "${prefix}${URL_BASE}/sha256.txt"; then
+                  want=$(tr -d '[:space:]' < "$TMPDIR/sha256.txt")
+                  got=$(sha256sum "$TMPDIR/easy-stock-server.new" | awk '{print $1}')
+                  if [ "$want" != "$got" ]; then
+                    echo "  sha256 不匹配（want=$want got=$got），换通道"; continue
+                  fi
+                  echo "  sha256 校验通过"
+                else
+                  echo "  ⚠ 未取到 sha256.txt，仅按 ELF 魔数校验"
+                fi
+                if head -c 4 "$TMPDIR/easy-stock-server.new" | grep -q ELF; then
+                  DL_OK=1; break
+                fi
+                echo "  合并产物不是 ELF，换通道"
+              done
+              if [ "$DL_OK" != "1" ]; then
+                echo "[deploy] ❌ 所有通道均未能取到有效二进制"
+                exit 1
+              fi
+              chmod +x "$TMPDIR/easy-stock-server.new"
+              if [ -f scripts/easy-stock-server ]; then
+                cp -a scripts/easy-stock-server "scripts/easy-stock-server.bak-$(date +%Y%m%d-%H%M%S)" || true
+                ls -1t scripts/easy-stock-server.bak-2* 2>/dev/null | tail -n +6 | xargs -r rm -f || true
+              fi
+              mv -f "$TMPDIR/easy-stock-server.new" scripts/easy-stock-server
+              echo "[deploy] 新二进制已就位: $(stat -c %s scripts/easy-stock-server) bytes"
+            else
+              echo "[deploy] 后端未改动，跳过二进制替换"
             fi
-            mv -f scripts/easy-stock-server.new scripts/easy-stock-server
 
             bash scripts/deploy.sh
 
