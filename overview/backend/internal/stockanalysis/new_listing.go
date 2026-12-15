@@ -53,7 +53,7 @@ func analyzeNewListing(input Input, lines []foundation.KLine) Analysis {
 		Tags:        uniqueStrings(append([]string{"上市初期", trend.Phase, "数据积累中"}, theme.Primary), 5),
 		Confidence:  round2(clamp(.26+float64(len(lines))*.009, .26, .43)),
 	}
-	fundamentalValue := analyzeFundamentals(input.Fundamentals)
+	fundamentalValue := analyzeFundamentals(input.Symbol, input.Fundamentals)
 	researchValue := analyzeResearch(input.Reports)
 	stockNewsValue, themeNewsValue := analyzeRecentNews(input, theme)
 	fundamental := &fundamentalValue

@@ -44,7 +44,7 @@ func Analyze(input Input) (Analysis, error) {
 	market := marketContext(input)
 	shortTermQuantitative := buildShortTermQuantitativePlan(input, shortTerm, theme, market)
 	profile := classifyProfile(trend, shortTerm, theme, market)
-	fundamentalValue := analyzeFundamentals(input.Fundamentals)
+	fundamentalValue := analyzeFundamentals(input.Symbol, input.Fundamentals)
 	fundamental := &fundamentalValue
 	researchValue := analyzeResearch(input.Reports)
 	research := &researchValue
@@ -99,109 +99,6 @@ func Analyze(input Input) (Analysis, error) {
 	}, nil
 }
 
-func analyzeFundamentals(item *foundation.StockFundamentals) FundamentalAnalysis {
-	if item == nil || strings.TrimSpace(item.ReportDate) == "" {
-		return FundamentalAnalysis{Quality: "数据不足", Sustainability: "数据不足", Summary: "尚未取得最新F10财务数据"}
-	}
-	// Keep the non-zero fallback for older providers/fixtures, while allowing a
-	// provider to explicitly mark a legitimate zero value as available.
-	hasDeductedProfit := item.DeductedNetProfitAvailable || item.DeductedNetProfit != 0 || item.DeductedNetProfitYearOverYear != 0
-	recurringProfit := item.NetProfit
-	recurringGrowth := item.NetProfitYearOverYear
-	nonRecurringProfit := 0.0
-	nonRecurringRatio := 0.0
-	sustainability := "待确认"
-	sustainabilityFlags := make([]string, 0, 3)
-	if hasDeductedProfit {
-		recurringProfit = item.DeductedNetProfit
-		recurringGrowth = item.DeductedNetProfitYearOverYear
-		nonRecurringProfit = item.NetProfit - item.DeductedNetProfit
-		if math.Abs(item.NetProfit) > 1e-9 {
-			nonRecurringRatio = math.Abs(nonRecurringProfit) / math.Abs(item.NetProfit) * 100
-		}
-		sustainability = "较好"
-		if nonRecurringProfit > 0 && nonRecurringRatio >= 50 {
-			sustainability = "较差"
-			sustainabilityFlags = append(sustainabilityFlags, "净利润主要依赖非经常性损益")
-		} else if nonRecurringProfit > 0 && nonRecurringRatio >= 30 {
-			sustainability = "一般"
-			sustainabilityFlags = append(sustainabilityFlags, "非经常性损益占比较高")
-		} else if nonRecurringProfit > 0 && nonRecurringRatio >= 15 {
-			sustainability = "一般"
-			sustainabilityFlags = append(sustainabilityFlags, "存在一定一次性收益影响")
-		}
-		if recurringProfit <= 0 && item.NetProfit > 0 {
-			sustainability = "较差"
-			sustainabilityFlags = append(sustainabilityFlags, "剔除非经常性损益后归母利润为负")
-		}
-	} else {
-		sustainabilityFlags = append(sustainabilityFlags, "缺少扣非净利润，持续性无法完全核验")
-	}
-	score := 50.0
-	score += clamp(item.RevenueYearOverYear/8, -15, 15)
-	score += clamp(recurringGrowth/6, -20, 20)
-	if hasDeductedProfit {
-		switch {
-		case recurringProfit <= 0 && item.NetProfit > 0:
-			score -= 20
-		case nonRecurringProfit > 0 && nonRecurringRatio >= 50:
-			score -= 18
-		case nonRecurringProfit > 0 && nonRecurringRatio >= 30:
-			score -= 12
-		case nonRecurringProfit > 0 && nonRecurringRatio >= 15:
-			score -= 6
-		}
-	}
-	if item.ROE >= 15 {
-		score += 12
-	} else if item.ROE >= 8 {
-		score += 6
-	} else if item.ROE > 0 && item.ROE < 3 {
-		score -= 6
-	} else if item.ROE < 0 {
-		score -= 15
-	}
-	if item.GrossMargin >= 35 {
-		score += 8
-	} else if item.GrossMargin > 0 && item.GrossMargin < 12 {
-		score -= 8
-	}
-	if item.DebtRatio >= 75 {
-		score -= 12
-	} else if item.DebtRatio > 0 && item.DebtRatio <= 45 {
-		score += 5
-	}
-	if item.OperatingCashFlowPerShare > 0 {
-		score += 5
-	} else if item.OperatingCashFlowPerShare < 0 {
-		score -= 5
-	}
-	finalScore := int(math.Round(clamp(score, 0, 100)))
-	quality := "中性"
-	if finalScore >= 72 {
-		quality = "较好"
-	} else if finalScore >= 58 {
-		quality = "稳健"
-	} else if finalScore < 35 {
-		quality = "承压"
-	} else if finalScore < 48 {
-		quality = "偏弱"
-	}
-	summary := fmt.Sprintf("%s：营收同比%+.1f%%，归母净利同比%+.1f%%，持续性口径同比%+.1f%%，ROE %.1f%%，毛利率%.1f%%，负债率%.1f%%", firstNonEmpty(item.ReportName, item.ReportDate), item.RevenueYearOverYear, item.NetProfitYearOverYear, recurringGrowth, item.ROE, item.GrossMargin, item.DebtRatio)
-	if hasDeductedProfit {
-		summary += fmt.Sprintf("；非经常性损益占归母净利%.1f%%，扣非净利润%.2f", nonRecurringRatio, recurringProfit)
-	} else {
-		summary += "；未取得扣非净利润，未将利润增长完全视为可持续增长"
-	}
-	return FundamentalAnalysis{
-		Available: true, Score: finalScore, Quality: quality, ReportDate: item.ReportDate, ReportName: item.ReportName,
-		Revenue: item.Revenue, RevenueYearOverYear: item.RevenueYearOverYear, NetProfit: item.NetProfit,
-		NetProfitYearOverYear: item.NetProfitYearOverYear, RecurringNetProfitAvailable: hasDeductedProfit, RecurringNetProfit: recurringProfit, RecurringNetProfitYearOverYear: recurringGrowth,
-		NonRecurringProfit: nonRecurringProfit, NonRecurringProfitRatio: round2(nonRecurringRatio), Sustainability: sustainability, SustainabilityFlags: uniqueStrings(sustainabilityFlags, 4), EPS: item.EPS, ROE: item.ROE, GrossMargin: item.GrossMargin,
-		DebtRatio: item.DebtRatio, OperatingCashFlowPerShare: item.OperatingCashFlowPerShare,
-		Summary: summary, Source: item.Meta.Source,
-	}
-}
 
 func analyzeResearch(items []foundation.MarketResearchItem) ResearchAnalysis {
 	if len(items) == 0 {
