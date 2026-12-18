@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applyTheme, normalizeTheme, readTheme, saveTheme, themeStorageKey } from './theme';
 
 function environment(value: string | null = null, blocked = false) {
+	// 这里不用 test-helpers/local-storage：桩需要「单值 + blocked 开关」的
+	// 特殊语义（隐私模式读写都抛错），与通用内存桩不同，保留本地实现。
 	const dataset: { theme?: string } = {};
 	const meta = { setAttribute: vi.fn() };
 	const document = { documentElement: { dataset }, querySelector: vi.fn(() => meta) };

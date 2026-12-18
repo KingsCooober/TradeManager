@@ -1,0 +1,3 @@
+const l=new RegExp("(?<=[一-鿿]) (?=(?!答[:：])[一-鿿])","g"),i=new RegExp("(?<=^|[ \\u3000。；！？：，])(?=(?:[一二三四五六七八九十]{1,3}、|（[一二三四五六七八九十\\d]{1,3}）|\\d{1,2}、))"),o=400,s=new RegExp("(?<=[。！？；])");function c(e){const n=e.replace(/\r\n?/g,`
+`).replace(/[ \t\u3000]+/g," ").trim();return n?n.split(`
+`).flatMap(t=>t.split(i)).map(t=>t.replace(l,"").trim()).filter(Boolean).flatMap(a):[]}function a(e){if(e.length<=o)return[e];const n=[];let t="";for(const r of e.split(s))t&&t.length+r.length>o&&(n.push(t),t=""),t+=r;return t&&n.push(t),n.map(r=>r.trim()).filter(Boolean)}function f(e,n=0){return n>0&&e.length>=24}export{c as f,f as i};

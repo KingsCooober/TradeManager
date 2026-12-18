@@ -7852,3 +7852,12 @@ a:focus-visible {
 	.monitor-alert-toast,
 	.monitor-alert-toast.leaving { animation-duration: 1ms; }
 }
+
+/* 工作台懒加载 chunk 拉取期间的占位（见 App.tsx 的 Suspense fallback）。 */
+.workspace-loading {
+	display: grid;
+	place-items: center;
+	min-height: 320px;
+	color: var(--muted);
+	font-size: var(--fs-body);
+}

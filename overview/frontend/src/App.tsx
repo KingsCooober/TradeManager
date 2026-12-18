@@ -29,7 +29,7 @@ import {
 	Wifi,
 	WalletCards,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sourceHealthSummary, sourceStatusLabel } from './lib/source-health';
 import {
 	BackendConfig,
@@ -58,16 +58,10 @@ import {
 	rankThemeOverviews,
 	themeStrengthScore,
 } from './lib/short-term';
-import { LimitUpWorkspace } from './components/LimitUpWorkspace';
-import { MonitorWorkspace } from './components/MonitorWorkspace';
 import { MonitorAlertToast } from './components/MonitorAlertToast';
 import { SettingsDrawer } from './components/SettingsDrawer';
 import { SidebarUpdateNotice } from './components/SidebarUpdateNotice';
-import { MarketOverviewWorkspace } from './components/MarketOverviewWorkspace';
-import { TradingMastery } from './components/TradingMastery';
-import { StockAIAnalysisWorkspace, StockAIWorkspaceMode } from './components/StockAIAnalysisWorkspace';
-import { PortfolioInspectionWorkspace } from './components/PortfolioInspectionWorkspace';
-import { TokenUsageWorkspace } from './components/TokenUsageWorkspace';
+import type { StockAIWorkspaceMode } from './components/StockAIAnalysisWorkspace';
 import { logRuntimeEvent } from './lib/runtime-log';
 import { useTheme } from './lib/theme';
 import { installTableTools } from './lib/table-tools';
@@ -81,6 +75,16 @@ import { useThemeKLines } from './lib/use-theme-klines';
 import { ThemeIndexPanel } from './components/ThemeIndexPanel';
 import { KLinePanel } from './components/market/KLinePanel';
 import { CockpitWorkspace } from './components/CockpitWorkspace';
+
+// 工作台按需加载：首屏只装总控台（默认页），其余 8 个工作台切到时才拉各自的 chunk。
+// 之前全量打在一个 1.18MB 的 bundle 里，境内小水管首屏明显吃亏。
+const LimitUpWorkspace = lazy(() => import('./components/LimitUpWorkspace').then(m => ({ default: m.LimitUpWorkspace })));
+const MonitorWorkspace = lazy(() => import('./components/MonitorWorkspace').then(m => ({ default: m.MonitorWorkspace })));
+const MarketOverviewWorkspace = lazy(() => import('./components/MarketOverviewWorkspace').then(m => ({ default: m.MarketOverviewWorkspace })));
+const TradingMastery = lazy(() => import('./components/TradingMastery').then(m => ({ default: m.TradingMastery })));
+const StockAIAnalysisWorkspace = lazy(() => import('./components/StockAIAnalysisWorkspace').then(m => ({ default: m.StockAIAnalysisWorkspace })));
+const PortfolioInspectionWorkspace = lazy(() => import('./components/PortfolioInspectionWorkspace').then(m => ({ default: m.PortfolioInspectionWorkspace })));
+const TokenUsageWorkspace = lazy(() => import('./components/TokenUsageWorkspace').then(m => ({ default: m.TokenUsageWorkspace })));
 
 type LoadState = 'idle' | 'loading' | 'ready' | 'error';
 type WorkspaceMode = 'cockpit' | 'themes' | 'limit-up' | 'mastery' | 'stock-ai' | 'portfolio-inspection' | 'monitor' | 'market' | 'token-usage';
@@ -482,7 +486,7 @@ export function App() {
 			</header>
 			</div>
 
-			{workspaceMode === 'cockpit' ? <CockpitWorkspace config={config} refreshKey={cockpitRefreshKey} onNavigate={switchWorkspace} onRefresh={refreshAll} /> : workspaceMode === 'token-usage' ? <TokenUsageWorkspace config={config} refreshKey={tokenUsageRefreshKey} /> : workspaceMode === 'themes' ? <>
+			<Suspense fallback={<div className="workspace-loading">正在加载工作台…</div>}>{workspaceMode === 'cockpit' ? <CockpitWorkspace config={config} refreshKey={cockpitRefreshKey} onNavigate={switchWorkspace} onRefresh={refreshAll} /> : workspaceMode === 'token-usage' ? <TokenUsageWorkspace config={config} refreshKey={tokenUsageRefreshKey} /> : workspaceMode === 'themes' ? <>
 			<section className="market-strip" aria-label="市场概览">
 				<div><Activity size={16} aria-hidden="true" /><span>主线平均热度</span><strong>{marketPulse.average || '--'}</strong></div>
 				<div><Flame size={16} aria-hidden="true" /><span>活跃主线</span><strong>{rankedThemes.some(item => !item.provisional) ? marketPulse.active : '--'}</strong></div>
@@ -713,7 +717,7 @@ export function App() {
 
 				</aside>
 			</div>
-			</> : workspaceMode === 'limit-up' ? <LimitUpWorkspace config={config} data={limitUpData} state={limitUpState} error={limitUpError} emotionData={marketEmotionData} emotionState={marketEmotionState} emotionError={marketEmotionError} progress={limitUp.ladder.progress} onRefresh={refreshLimitUpWorkspace} /> : workspaceMode === 'mastery' ? <TradingMastery config={config} refreshKey={masteryRefreshKey} /> : workspaceMode === 'stock-ai' ? <StockAIAnalysisWorkspace config={config} refreshKey={stockAIRefreshKey} mode={stockAIWorkspaceMode} onModeChange={setStockAIWorkspaceMode} initialAnalysis={stockAIInitialAnalysis} onInitialAnalysisConsumed={() => setStockAIInitialAnalysis(null)} onOpenSettings={() => setSettingsOpen(true)} /> : workspaceMode === 'portfolio-inspection' ? <PortfolioInspectionWorkspace onOpenNotificationSettings={() => { setSettingsInitialSection('notifications'); setSettingsOpen(true); }} config={config} refreshKey={portfolioInspectionRefreshKey} onOpenSettings={() => setSettingsOpen(true)} onOpenStockAnalysis={openPortfolioStockAnalysis} /> : workspaceMode === 'monitor' ? <MonitorWorkspace config={config} refreshKey={monitorRefreshKey} onOpenMarketIndexes={() => switchWorkspace('market', 'core-indexes')} /> : workspaceMode === 'market' ? <MarketOverviewWorkspace config={config} refreshKey={marketRefreshKey} /> : null}
+			</> : workspaceMode === 'limit-up' ? <LimitUpWorkspace config={config} data={limitUpData} state={limitUpState} error={limitUpError} emotionData={marketEmotionData} emotionState={marketEmotionState} emotionError={marketEmotionError} progress={limitUp.ladder.progress} onRefresh={refreshLimitUpWorkspace} /> : workspaceMode === 'mastery' ? <TradingMastery config={config} refreshKey={masteryRefreshKey} /> : workspaceMode === 'stock-ai' ? <StockAIAnalysisWorkspace config={config} refreshKey={stockAIRefreshKey} mode={stockAIWorkspaceMode} onModeChange={setStockAIWorkspaceMode} initialAnalysis={stockAIInitialAnalysis} onInitialAnalysisConsumed={() => setStockAIInitialAnalysis(null)} onOpenSettings={() => setSettingsOpen(true)} /> : workspaceMode === 'portfolio-inspection' ? <PortfolioInspectionWorkspace onOpenNotificationSettings={() => { setSettingsInitialSection('notifications'); setSettingsOpen(true); }} config={config} refreshKey={portfolioInspectionRefreshKey} onOpenSettings={() => setSettingsOpen(true)} onOpenStockAnalysis={openPortfolioStockAnalysis} /> : workspaceMode === 'monitor' ? <MonitorWorkspace config={config} refreshKey={monitorRefreshKey} onOpenMarketIndexes={() => switchWorkspace('market', 'core-indexes')} /> : workspaceMode === 'market' ? <MarketOverviewWorkspace config={config} refreshKey={marketRefreshKey} /> : null}</Suspense>
 
 			<footer className="data-footer">
 				<div><Wifi size={15} aria-hidden="true" /><span>{config?.backendUrl || '连接本地数据服务中'}</span></div>

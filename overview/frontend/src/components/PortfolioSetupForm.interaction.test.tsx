@@ -6,6 +6,7 @@ import type { Quote, StockDirectoryEntry } from '../lib/backend';
 import { portfolioPlansStorageKey, readPortfolioDraft, writePortfolioDraft, type PortfolioDraft } from '../lib/portfolio-draft';
 import { loadPortfolioQuotes } from '../lib/use-portfolio-quotes';
 import { PortfolioSetupForm } from './PortfolioSetupForm';
+import { localStorageMock } from '../test-helpers/local-storage';
 
 const market = vi.hoisted(() => ({ quotes: {} as Record<string, Quote> }));
 vi.mock('../lib/use-portfolio-quotes', () => ({
@@ -29,22 +30,10 @@ function Harness({ draft = legacy, onSubmit = vi.fn() }: { draft?: PortfolioDraf
 		onChange={(next) => { writePortfolioDraft(next); setCurrent(readPortfolioDraft()); }} onSubmit={onSubmit} />;
 }
 
-// 当前 vitest + jsdom 组合下 window.localStorage 是惰性对象（无 getItem/setItem/clear），
-// 与仓库其他测试一致：用内存桩替换，组件与 Harness 的读写都走它。
-function localStorageStub(): Storage {
-	const store = new Map<string, string>();
-	return {
-		getItem: (key: string) => store.get(key) ?? null,
-		setItem: (key: string, value: string) => { store.set(key, value); },
-		removeItem: (key: string) => { store.delete(key); },
-		clear: () => store.clear(),
-		key: (index: number) => [...store.keys()][index] ?? null,
-		get length() { return store.size; },
-	} as Storage;
-}
-
 beforeEach(() => {
-	Object.defineProperty(window, 'localStorage', { value: localStorageStub(), configurable: true });
+	// 当前 vitest + jsdom 组合下 window.localStorage 是惰性对象（无 getItem/setItem/clear），
+	// 用共享内存桩替换（见 test-helpers/local-storage.ts）。
+	Object.defineProperty(window, 'localStorage', { value: localStorageMock(), configurable: true });
 	market.quotes = Object.fromEntries(directory.map((stock) => [stock.symbol, { symbol: stock.symbol, price: 10 } as Quote]));
 	vi.mocked(loadPortfolioQuotes).mockReset().mockImplementation(async () => market.quotes);
 });

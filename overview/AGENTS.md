@@ -1,36 +1,47 @@
-# 开发版本与推送规则
+# overview（easy-stock 行情总览）— 开发约定
 
-## 默认目标
+> 本文件描述 `overview/` 子项目在本仓库（TradeManager）中的实际约定。
+> 此前版本描述的是另一台机器上的开源/商业双远程工作流（jundizhou/easy-stock 等），
+> 与本仓库不符，已重写。若那套工作流仍存在于别处，规则在那里维护，不在本文件。
 
-- 用户未特别指定版本时，需求默认在开源版开发。
-- 开源版远程为 `upstream`：`git@github.com:jundizhou/easy-stock.git`。
-- “提交代码”“推送代码”等未注明版本的请求，也按开源版处理。
+## 本仓库的 git 事实
 
-## 商业版切换条件
+- 远程只有一个：`origin` → `git@github.com:KingsCooober/TradeManager.git`。
+- 分支：`master`，直接跟踪 `origin/master`。
+- `overview/` 不是独立 git 仓库，没有自己的 remote、分支或 oss/commercial 之分；
+  任何「切换远程 / 切换版本」的操作在本仓库都不适用。
+- 提交与推送遵循根目录的约定：用户明确要求时才推送；不自动 push。
 
-只有用户明确提到“商业版”“商业仓库”“commercial”或明确指定 `origin` 时，才允许在商业版开发或推送。
+## 目录职责
 
-- 商业版远程为 `origin`：`git@github.com:jundizhou/easy-stock-commercial.git`。
-- 商业版工作树：`/Users/jundi/GolandProjects/a-stock-ai-worktrees/commercial-auth`。
-- 不得因为当前目录、上一次任务或 git tracking 配置而自动选择商业版。
+- `overview/frontend/`：React + Vite + TypeScript 工作台（easy-stock UI）。
+- `overview/backend/`：Go 服务（module `easy-stock/backend`，端口 20081，
+  生产上由交易台 `server/overview-proxy.js` 作为子进程拉起并反向代理 `/overview/*`）。
+- `public/overview-app/`：**随 git 提交的前端构建产物**（不是生成目录）。
+  CI（`.github/workflows/deploy.yml`）设有闸门：`overview/frontend` 源码有改动
+  而 `public/overview-app` 未同步时，部署直接失败。改完源码必须执行
+  `npm run publish:overview`（根目录脚本：构建 + 同步产物）并把产物一并提交。
+- 本机 `overview/frontend/dist/`、`tsconfig.tsbuildinfo` 已被 gitignore，是构建中间物。
 
-## 开始任务前检查
+## 前端
 
-1. 查看当前工作树、当前分支和两个远程地址。
-2. 根据用户是否明确指定版本，确认目标远程。
-3. 默认切换到已有的本地开源主分支直接开发，不为每次任务新建分支。本仓库使用 `oss-main` 跟踪 `upstream/main`；本地 `main` 当前属于商业版工作树，不得混用。只有用户要求或确需隔离工作时才创建功能分支。
-4. 商业版专属改动不得回流开源版；公共能力应优先在开源版完成，再由商业版合并。
+- 构建/测试：`cd overview/frontend && npm run build`；`npx tsc -b`；`npx vitest run`。
+- 工作台组件在 `App.tsx` 中懒加载（`React.lazy`），首屏只装总控台；
+  新增工作台记得沿用 `lazy(() => import(...))` 模式，别退回全量打进主 chunk。
+- `vite.config.ts` 的 `manualChunks` 按库分块（klinecharts / html2canvas / markdown /
+  lucide / vendor），新增重型依赖时考虑加对应分组。
+- localStorage 测试桩统一取 `src/test-helpers/local-storage.ts`
+  （jsdom 的 localStorage 是惰性对象，别直接 `window.localStorage.clear()`）。
 
-## 提交与推送
+## 后端（Go）
 
-- 默认提交到本地开源主分支 `oss-main`；提交或本地合并不意味着允许推送，只有用户要求推送时才推送到 `upstream`。
-- 需要功能分支时使用 `codex/<topic>`，无需每次开发都新建分支。
-- 推送前确认远程、目标分支、提交内容和工作树均与目标版本一致。
-- 未得到用户明确的商业版指示，不得执行 `git push origin ...`。
-- 未经用户要求，不直接推送远程 `main`；用户要求 Pull Request 时，再使用功能分支并提供链接。本地合并到开源主分支不受此限制。
+- toolchain：`go.mod` 要求 go 1.27；CI 里交叉编译 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64`。
+- 生产部署走「滚动 Release + 服务器自拉」（见根 `scripts/deploy.sh` 与 deploy.yml），
+  服务器上的 `hermes-runtime/`（约 300MB）与 `hermes-src/` 是 easy-stock 依赖的
+  Hermes 运行时与 editable 源码，**是生产资产且被 .gitignore 排除，不得清理**。
+- 测试：`go vet ./...` + `go test ./internal/...`（网络依赖用 `GOPROXY=https://goproxy.cn,direct`）。
 
-## 版本边界
+## 后端文档
 
-- 开源版可以包含通用行情、分析、Skill、Hermes 和桌面能力。
-- 商业账号、商业凭据、商业服务地址、商业授权校验和商业发行配置属于商业版，不能写入开源版。
-- 不确定是否属于商业专属时，按公共能力设计，但不得把商业密钥、服务地址或账号逻辑带入开源版。
+- `overview/backend/docs/architecture.md`、`hermes-integration.md` 描述当前实现，
+  改动相关行为时同步更新，不要留下已删除功能的描述（如 AI 对话已移除）。

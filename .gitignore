@@ -74,3 +74,8 @@ scripts/_verify-*.js
 _inst.sh
 _py.sh
 研报待删清单-*.html
+
+# 服务器上的 Hermes 运行时与 editable 源码（生产资产，见 overview/AGENTS.md：
+# A_STOCK_HERMES_RUNTIME_ROOT 指向 hermes-runtime，勿删勿提交）
+hermes-runtime/
+hermes-src/

@@ -158,6 +158,10 @@ npm install        # 首次运行
 node server.js     # 启动在端口 3000
 ```
 
+> ⚠️ **Node 版本**：请使用 Node **LTS**（v20/22）。`sqlite3` 原生模块按主版本绑定 ABI，
+> 生产服务器锁定 v22（见 `scripts/deploy.sh` 的 NODE_BIN 探测逻辑）；版本不匹配时
+> `require('sqlite3')` 会直接段错误，表现为「回填脚本静默失败、数据库一行没写」。
+
 或双击 `server/start.bat`（Windows）。
 
 ### 仅前端（无需同步/API）

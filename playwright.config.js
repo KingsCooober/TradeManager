@@ -3,6 +3,13 @@
 // 跨浏览器支持 + 多维度报告 + 错误截图/视频
 const { defineConfig, devices } = require('@playwright/test');
 const path = require('path');
+const fs = require('fs');
+
+// 本机有什么浏览器就用什么：开发机装的是 Chrome，另一台旧机器是 Edge。
+// 两个都没有时退回默认值，让 playwright 报出明确的「需安装」错误。
+const EDGE_BINARY = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge';
+const CHROME_BINARY = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const browserChannel = fs.existsSync(EDGE_BINARY) ? 'msedge' : fs.existsSync(CHROME_BINARY) ? 'chrome' : 'msedge';
 
 module.exports = defineConfig({
   testDir: './tests/e2e/specs',
@@ -48,11 +55,12 @@ module.exports = defineConfig({
   // 仅使用 Edge 浏览器（用户机器只安装了 Edge）
   projects: [
     {
+      // 项目名沿用 'edge'（npm scripts 里 --project=edge 引用它），实际通道按上面探测结果走。
       name: 'edge',
       use: {
-        // Edge 基于 Chromium，使用 chromium 引擎并指定 Edge 通道
+        // 两者都基于 Chromium，指定本机实际存在的通道即可
         ...devices['Desktop Chrome'],
-        channel: 'msedge',
+        channel: browserChannel,
       },
     },
     

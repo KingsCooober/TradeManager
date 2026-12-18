@@ -3,6 +3,7 @@ import type { Quote } from './backend';
 import { applyPortfolioOptimization } from './apply-portfolio-optimization';
 import { loadPortfolioQuotes } from './use-portfolio-quotes';
 import { addPortfolioPlan, portfolioPlansStorageKey, readPortfolioPlans, removePortfolioPlan, renamePortfolioPlan, writePortfolioDraft } from './portfolio-draft';
+import { localStorageMock } from '../test-helpers/local-storage';
 
 vi.mock('./use-portfolio-quotes', () => ({ loadPortfolioQuotes: vi.fn() }));
 const config = { backendUrl: 'http://localhost', token: '' };
@@ -13,13 +14,14 @@ const quote = (symbol: string, price: number) => ({ symbol, price, trade_time: '
 
 describe('applying optimization to the original saved plan', () => {
 	let values: Map<string, string>;
-	let setItem: ReturnType<typeof vi.fn>;
+	let setItem: ReturnType<typeof localStorageMock>['setItem'];
 	let originalId: string;
 	let otherId: string;
 	beforeEach(() => {
-		values = new Map();
-		setItem = vi.fn((key: string, value: string) => values.set(key, value));
-		vi.stubGlobal('window', { localStorage: { getItem: (key: string) => values.get(key), setItem }, dispatchEvent: vi.fn() });
+		const ls = localStorageMock();
+		values = ls.store;
+		setItem = ls.setItem;
+		vi.stubGlobal('window', { localStorage: ls, dispatchEvent: vi.fn() });
 		writePortfolioDraft(draft);
 		originalId = readPortfolioPlans().activeId;
 		otherId = addPortfolioPlan().activeId;

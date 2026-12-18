@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activePortfolioPlan, addPortfolioPlan, portfolioDraftStorageKey, portfolioDraftToHoldings, portfolioDraftToHoldingsWithAssets, portfolioPlansStorageKey, readPortfolioDraft, readPortfolioPlans, removePortfolioPlan, renamePortfolioPlan, selectPortfolioPlan, writePortfolioDraft, type PortfolioDraft } from './portfolio-draft';
+import { localStorageMock } from '../test-helpers/local-storage';
 
 describe('portfolio draft mapping', () => {
 	it('keeps the inspection and tomorrow expectation request shape identical', () => {
@@ -58,11 +59,11 @@ describe('portfolio draft mapping', () => {
 describe('saved portfolio plans', () => {
 	const legacy = { profile: 'steady', horizon: 'medium', researchLevel: 'deep', holdings: [{ symbol: '600519.SH', name: '贵州茅台', weight: 35, costPrice: '1420.5' }] };
 	let values: Map<string, string>;
-	let storage: { getItem: ReturnType<typeof vi.fn>; setItem: ReturnType<typeof vi.fn> };
+	let storage: ReturnType<typeof localStorageMock>;
 	let events: ReturnType<typeof vi.fn>;
 	beforeEach(() => {
-		values = new Map();
-		storage = { getItem: vi.fn((key: string) => values.get(key) ?? null), setItem: vi.fn((key: string, value: string) => values.set(key, value)) };
+		storage = localStorageMock();
+		values = storage.store;
 		events = vi.fn();
 		vi.stubGlobal('window', { localStorage: storage, dispatchEvent: events });
 	});
