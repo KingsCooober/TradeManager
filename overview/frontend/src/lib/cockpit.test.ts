@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MarketEmotionHistory, MarketIndexSnapshot, PortfolioInspectionJob, SourceHealth } from './backend';
-import { buildAttentionItems, buildCockpitBriefPrompt, emotionPhaseTone, emotionTrend, formatPercent, latestInspection } from './cockpit';
+import { buildAttentionItems, emotionPhaseTone, emotionTrend, formatPercent, latestInspection } from './cockpit';
 
 const meta = { source: 'test', fetched_at: '2026-10-20T02:00:00Z', latency_ms: 1, stale: false };
 
@@ -90,13 +90,4 @@ describe('cockpit helpers', () => {
 		expect(emotionTrend(undefined)).toEqual([]);
 	});
 
-	it('builds a brief prompt that carries only loaded data and the no-advice constraint', () => {
-		const input = { indexes: [index('上证指数', -1.5)], emotion: emotion({ phase: '退潮' }), sources: [source('a', false)] };
-		const prompt = buildCockpitBriefPrompt(input, buildAttentionItems(input));
-		expect(prompt).toContain('上证指数 -1.50%');
-		expect(prompt).toContain('「退潮」');
-		expect(prompt).toContain('源a');
-		expect(prompt).toContain('不构成投资建议');
-		expect(prompt).toContain('不要编造');
-	});
 });

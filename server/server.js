@@ -1612,6 +1612,6 @@ const httpServer = app.listen(PORT, () => {
 });
 
 // WebSocket 升级必须挂在真正的 http.Server 上 —— 只 mount 路由是不够的。
-// 漏了这一步，easy-stock 的 AI 对话（/overview/api/v1/ai/ws）和实时行情
-// （/overview/api/v1/ws/stream）握手无人处理，前端会等满 20s 报「连接 Agent 运行时超时」。
+// 漏了这一步，easy-stock 的实时行情（/overview/api/v1/ws/stream）握手无人处理，
+// 前端会一直停留在「实时流待命」状态。
 require('./overview-proxy').attachUpgrade(httpServer);

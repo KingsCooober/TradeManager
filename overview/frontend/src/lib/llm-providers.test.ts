@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { llmBaseURLForAPIMode, llmProviderDefaultModel, llmProviderDefinition, llmProviderName, llmProviders } from './llm-providers';
+import { llmBaseURLForAPIMode, llmProviderDefinition, llmProviderName, llmProviders } from './llm-providers';
 
 describe('LLM provider definitions', () => {
 	it('includes the supported Chinese model providers', () => {
@@ -14,7 +14,6 @@ describe('LLM provider definitions', () => {
 		expect(llmProviderDefinition('openai').apiMode).toBe('codex_responses');
 		expect(llmProviderDefinition('custom').apiMode).toBe('codex_responses');
 		expect(llmProviderDefinition('anthropic').apiMode).toBe('anthropic_messages');
-		expect(llmProviderDefaultModel('deepseek')).toBe('deepseek-v4-pro');
 	});
 
 	it('falls back to custom settings for unknown providers', () => {

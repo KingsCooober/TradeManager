@@ -306,33 +306,3 @@ export function writeSectorFlowSelection(storage: Pick<Storage, 'setItem'> | nul
 		// 隐私模式下 localStorage 可能不可写，选中状态保留在内存即可。
 	}
 }
-
-/** 榜单与分时数据统一交给 AI 时使用的提示词，只包含带来源的时间序列事实。 */
-export function buildSectorFlowPrompt(input: {
-	dimension: SectorFlowDimension;
-	ranks: SectorFlowRank[];
-	series: SectorFlowSeries[];
-	meta?: SourceMeta | null;
-	time?: string;
-}): string {
-	const { dimension, ranks, series, meta } = input;
-	const scope = dimension === 'concept' ? '概念板块' : '行业板块';
-	const ranked = [...ranks].sort((left, right) => right.main_net_inflow - left.main_net_inflow);
-	const inflow = ranked.slice(0, 8);
-	const outflow = [...ranked].reverse().slice(0, 5);
-	const describe = (item: SectorFlowRank) =>
-		`${item.name} 当日 ${formatSectorFlowAmount(item.main_net_inflow)}（净占比 ${formatSectorFlowPercent(item.main_net_inflow_ratio)}，涨幅 ${formatSectorFlowPercent(item.change_percent)}），5日 ${formatSectorFlowAmount(item.five_day_main_net_inflow)}（净占比 ${formatSectorFlowPercent(item.five_day_main_net_inflow_ratio)}），10日 ${formatSectorFlowAmount(item.ten_day_main_net_inflow)}（净占比 ${formatSectorFlowPercent(item.ten_day_main_net_inflow_ratio)}）`;
-	const curves = series.map((item) => {
-		const last = item.points[item.points.length - 1];
-		return `${item.name}（${item.trade_date || '未知日期'} 收盘累计 ${formatSectorFlowAmount(last ? last.main : item.latest_main)}）`;
-	});
-	return [
-		`请基于东方财富板块资金流数据（${scope}${meta?.source ? `，来源 ${meta.source}` : ''}${meta?.fetched_at ? `，取数时间 ${meta.fetched_at}` : ''}）解读当前资金结构：`,
-		`净流入前列：${inflow.length ? inflow.map(describe).join('；') : '暂无'}`,
-		`净流出前列：${outflow.length ? outflow.map(describe).join('；') : '暂无'}`,
-		curves.length ? `分时对比曲线：${curves.join('、')}` : '',
-		'请指出当日资金与多日趋势（5日/10日）背离的板块、可能的资金主线与退潮方向，说明哪些结论还需要更多证据确认。不要编造数据，沿用给定时间点。',
-	]
-		.filter(Boolean)
-		.join('\n');
-}

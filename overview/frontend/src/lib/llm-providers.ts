@@ -142,10 +142,6 @@ export function llmProviderName(provider: string): string {
 	return providersByID.get(provider)?.label || provider;
 }
 
-export function llmProviderDefaultModel(provider: string): string {
-	return providersByID.get(provider)?.defaultModel || '';
-}
-
 export function llmBaseURLForAPIMode(provider: string, currentBaseURL: string, nextMode: string): string {
 	const definition = llmProviderDefinition(provider);
 	const routes = definition.protocolBaseURLs;

@@ -4,7 +4,7 @@ import { ETFAnalysisReport, etfSnapshotText } from './ETFAnalysisReport';
 import { etfDirectionFixture } from '../test-utils/etf-fixture';
 import { researchPlanText } from '../lib/stock-research';
 
-const props={view:'research' as const,copied:false,exporting:false,onCopy:()=>{},onExport:()=>{},onRefresh:()=>{},onAskAI:()=>{}};
+const props={view:'research' as const,copied:false,exporting:false,onCopy:()=>{},onExport:()=>{},onRefresh:()=>{}};
 describe('ETF direction-first report',()=>{
  it('leads with mandate, actual index technicals and direction news',()=>{
   const a=etfDirectionFixture();const html=renderToStaticMarkup(<ETFAnalysisReport {...props} analysis={a}/>);

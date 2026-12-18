@@ -38,7 +38,7 @@ function railSpan(markup: string) {
 
 describe('SectorFlowWorkspace', () => {
 	it('renders the board ranking shell with dimension switch and sortable columns', () => {
-		const markup = renderToStaticMarkup(<SectorFlowWorkspace config={null} refreshKey={0} onAskAI={() => {}} />);
+		const markup = renderToStaticMarkup(<SectorFlowWorkspace config={null} refreshKey={0} />);
 		expect(markup).toContain('概念资金流');
 		expect(markup).toContain('行业资金流');
 		expect(markup).toContain('板块资金流');

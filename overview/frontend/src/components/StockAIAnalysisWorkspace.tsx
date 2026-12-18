@@ -4,7 +4,6 @@ import {
 	ArrowDownRight,
 	ArrowUpRight,
 	BarChart3,
-	Bot,
 	BrainCircuit,
 	Building2,
 	Calculator,
@@ -89,7 +88,6 @@ type Props = {
 	onModeChange: (mode: StockAIWorkspaceMode) => void;
 	initialAnalysis?: InstrumentAnalysis | null;
 	onInitialAnalysisConsumed?: () => void;
-	onAskAI: (analysis: InstrumentAnalysis) => void;
 	onOpenSettings: () => void;
 };
 
@@ -118,7 +116,7 @@ function writeStoredValue(key: string, value: string) { try { window.localStorag
 
 type DirectoryState = 'idle' | 'loading' | 'cached' | 'ready' | 'error';
 type HotRankState = 'idle' | 'loading' | 'ready' | 'error';
-export function StockAIAnalysisWorkspace({ config, refreshKey, mode, onModeChange, initialAnalysis, onInitialAnalysisConsumed, onAskAI, onOpenSettings }: Props) {
+export function StockAIAnalysisWorkspace({ config, refreshKey, mode, onModeChange, initialAnalysis, onInitialAnalysisConsumed, onOpenSettings }: Props) {
 	const research = useStockResearch(config);
 	const [purpose, setPurpose] = useState<ResearchRequest['purpose']>('observe');
 	const [horizon, setHorizon] = useState<ResearchRequest['horizon']>('swing');
@@ -466,7 +464,7 @@ export function StockAIAnalysisWorkspace({ config, refreshKey, mode, onModeChang
 						<div className="stock-ai-result">
 							<div className="stock-ai-export-sheet" ref={exportRef}>
 								<AnalysisExportHeader analysis={analysis} mode={mode} />
-								{analysis.instrument_type === 'etf' ? <ETFAnalysisReport analysis={analysis} view={mode === 'analysis' ? 'research' : mode} copied={copied} exporting={exporting} onRefresh={() => requestAnalysis(analysis.symbol)} onExport={() => void exportLongImage()} onCopy={() => void copyPlan()} onAskAI={() => onAskAI(analysis)} verification={research.job?.id === analysis.analysis_id ? research.job?.verification : undefined} verifying={research.verifying} onVerify={research.job?.id === analysis.analysis_id ? () => void research.verify() : undefined} /> : <><AnalysisVerdict analysis={analysis} copied={copied} exporting={exporting} onRefresh={() => requestAnalysis(analysis.symbol)} onExport={() => void exportLongImage()} onCopy={() => void copyPlan()} onAskAI={() => onAskAI(analysis)} onOpenSettings={onOpenSettings} />
+								{analysis.instrument_type === 'etf' ? <ETFAnalysisReport analysis={analysis} view={mode === 'analysis' ? 'research' : mode} copied={copied} exporting={exporting} onRefresh={() => requestAnalysis(analysis.symbol)} onExport={() => void exportLongImage()} onCopy={() => void copyPlan()} verification={research.job?.id === analysis.analysis_id ? research.job?.verification : undefined} verifying={research.verifying} onVerify={research.job?.id === analysis.analysis_id ? () => void research.verify() : undefined} /> : <><AnalysisVerdict analysis={analysis} copied={copied} exporting={exporting} onRefresh={() => requestAnalysis(analysis.symbol)} onExport={() => void exportLongImage()} onCopy={() => void copyPlan()} onOpenSettings={onOpenSettings} />
 									{analysis.research_report ? <>
 										{mode === 'analysis' && <details className="stock-research-quantitative" open><summary>量化基线与行情数据 · {analysis.scorecard.overall} 分</summary><FullAnalysisView analysis={analysis} /></details>}
 										{mode === 'analysis' && <StockResearchTradingLogic key={analysis.analysis_id || analysis.research_report.generated_at} report={analysis.research_report} />}
@@ -713,14 +711,13 @@ function StockAIEmpty({ onSelect }: { onSelect: (symbol: string) => void }) {
 	);
 }
 
-function AnalysisVerdict({ analysis, copied, exporting, onRefresh, onExport, onCopy, onAskAI, onOpenSettings }: {
+function AnalysisVerdict({ analysis, copied, exporting, onRefresh, onExport, onCopy, onOpenSettings }: {
 	analysis: StockAIAnalysis;
 	copied: boolean;
 	exporting: boolean;
 	onRefresh: () => void;
 	onExport: () => void;
 	onCopy: () => void;
-	onAskAI: () => void;
 	onOpenSettings: () => void;
 }) {
 	const tone = analysisTone(analysis);
@@ -745,7 +742,6 @@ function AnalysisVerdict({ analysis, copied, exporting, onRefresh, onExport, onC
 				<button type="button" onClick={onRefresh}><RefreshCw size={14} />刷新</button>
 				<button type="button" className="export" onClick={onExport} disabled={exporting}>{exporting ? <LoaderCircle className="spin" size={14} /> : <Download size={14} />}{exporting ? '正在生成…' : '导出长图'}</button>
 				<button type="button" onClick={onCopy}><Clipboard size={14} />{copied ? '已复制' : '复制预案'}</button>
-				<button type="button" className="primary" onClick={onAskAI}><Bot size={14} />继续推演</button>
 			</div>
 		</section>
 	);

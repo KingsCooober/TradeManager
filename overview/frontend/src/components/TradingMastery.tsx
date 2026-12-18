@@ -1,6 +1,5 @@
 import {
 	AlertTriangle,
-	Bot,
 	BrainCircuit,
 	CheckCircle2,
 	Clock3,
@@ -23,12 +22,11 @@ import {
 type Props = {
 	config: BackendConfig | null;
 	refreshKey: number;
-	onAskAI: (traderName: string) => void;
 };
 
 type LoadState = 'idle' | 'loading' | 'ready' | 'error';
 
-export function TradingMastery({ config, refreshKey, onAskAI }: Props) {
+export function TradingMastery({ config, refreshKey }: Props) {
 	const [snapshot, setSnapshot] = useState<MasterySnapshot | null>(null);
 	const [detail, setDetail] = useState<MasteryTraderDetail | null>(null);
 	const [activeTraderID, setActiveTraderID] = useState('');
@@ -147,7 +145,6 @@ export function TradingMastery({ config, refreshKey, onAskAI }: Props) {
 									<div className="mastery-tags">{detail.tags?.map((tag) => <span key={tag}>{tag}</span>)}</div>
 								</div>
 								<div className="mastery-reader-actions">
-									<button type="button" className="ask-ai" onClick={() => onAskAI(detail.name)}><Bot size={15} />让 Agent 研读</button>
 									<a href={detail.source_url} target="_blank" rel="noreferrer"><ExternalLink size={14} />查看上游</a>
 								</div>
 							</header>

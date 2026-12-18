@@ -4,7 +4,6 @@
 
 项目内所有需要大模型推理的能力统一经过 Hermes：
 
-- 侧边栏 AI 对话；
 - 设置页真实模型连接探针；
 - 个股研究、持仓巡检与总控台简报等后台分析任务。
 
@@ -12,24 +11,9 @@ Go 后端和浏览器不再直接拼装 OpenAI、DeepSeek、Anthropic 等厂商�
 
 ## 运行链路
 
-```text
-React AI 对话
-  -> GET /api/v1/ai/ws（WebSocket）
-  -> Go 后端启动随安装包分发的 Python
-  -> python -m tui_gateway.entry
-  -> Hermes JSON-RPC
-       session.create / session.resume
-       prompt.submit
-       message.delta / message.complete
-       session.interrupt
-  -> 用户配置的模型服务
-```
+个股研究与连接探针使用 Hermes Runtime 的一次性 Prompt 接口，因此不会回退到模型厂商直连。
 
-每次前端生成请求建立一条本地 WebSocket，并启动一个 Hermes TUI gateway 子进程。前端保存 Hermes 的 `stored_session_id`，下一轮用 `session.resume` 恢复上下文；停止生成时发送 `session.interrupt`。
-
-个股研究与连接探针使用同一个 Hermes Runtime 的一次性 Prompt 接口，因此不会回退到模型厂商直连。
-
-个股研究的多阶段研判与 JSON 纠错会启用一次性任务沙箱。沙箱仅开放 Python 结构化计算与只读 Web 检索，遇到工具授权请求时只在当前临时会话内自动允许，因此无需等待人工确认；普通侧边栏对话仍沿用交互式授权。
+个股研究的多阶段研判与 JSON 纠错会启用一次性任务沙箱。沙箱仅开放 Python 结构化计算与只读 Web 检索，遇到工具授权请求时只在当前临时会话内自动允许，因此无需等待人工确认。
 
 ## 配置与密钥
 
@@ -75,8 +59,6 @@ Electron 开发模式同样读取这两个变量。若 `desktop/resources/hermes
 可用 `HERMES_AGENT_ARCHIVE=/path/to/archive.tar.gz` 指定离线归档，仍会验证相同摘要。`HERMES_RUNTIME_SOURCE=/path/to/hermes-runtime` 可以复制已准备好的同版本 Runtime；旧版或来源不符的 Runtime 会被拒绝。构建在临时目录完成验证后才替换现有 Runtime。
 
 源码携带上游规定的安装标记。发布校验检查来源摘要、关键源码文件、版本标记、目标平台，以及包内 Python 实际导入的模块路径。CI 还会解压 macOS 更新 ZIP 和 Windows 安装器进行同样的检查；macOS DMG 在挂载后检查。任一校验失败都会阻止上传发布产物。
-
-AI 对话将 `reasoning.delta` 和 `message.complete.payload.reasoning` 单独保存到消息的 `reasoning` 字段，在正文上方的「思考过程」中展示。生成时默认展开，完成后默认折叠，本地历史刷新后仍可查看；模型未返回 reasoning 时不生成思考内容。0.21.3 的 `thinking.delta` 用于等待状态，`reasoning.available` 在当前上游实现中还会携带助手正文预览，因此这两类事件显示为进度提示，不混入思考正文。历史消息若此前没有保存 reasoning，不会自动回填。
 
 macOS 准备脚本会复制 uv 托管的基础 Python，并把 Runtime 内的符号链接实体化；Windows 准备脚本会复制完整的 uv 托管 Python 到 `hermes-runtime/python`，再把构建用 venv 的 `site-packages` 合并进去并删除带有构建机绝对路径的 venv。两个平台都会拒绝指向 Runtime 目录之外的链接，安装后的应用不依赖 GitHub Actions runner 或开发机上的 Python。
 

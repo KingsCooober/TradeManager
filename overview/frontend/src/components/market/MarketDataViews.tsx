@@ -4,7 +4,6 @@ import {
 	ArrowDown,
 	ArrowDownUp,
 	ArrowUp,
-	Bot,
 	Building2,
 	CalendarDays,
 	ChevronDown,
@@ -534,7 +533,7 @@ function billboardDetailKey(item: MarketBillboardItem) {
 	return `${item.trade_date}|${item.symbol}|${item.reason}`;
 }
 
-export function ResearchView({ items, kind, queryDraft, onQueryDraft, onSearch, category, onCategory, meta, details, onLoadDetail, onAskReport, industryTags, activeIndustry, onIndustry, pager }: {
+export function ResearchView({ items, kind, queryDraft, onQueryDraft, onSearch, category, onCategory, meta, details, onLoadDetail, industryTags, activeIndustry, onIndustry, pager }: {
 	items: MarketResearchItem[];
 	kind: 'announcement' | 'stock' | 'industry';
 	queryDraft: string;
@@ -545,7 +544,6 @@ export function ResearchView({ items, kind, queryDraft, onQueryDraft, onSearch, 
 	meta: SourceMeta | null;
 	details: Record<string, ResearchDetailEntry>;
 	onLoadDetail: (item: MarketResearchItem) => void;
-	onAskReport?: (item: MarketResearchItem) => void;
 	/** 行业标签（本地研报库专用）：点击按行业过滤，数量由后端统计 */
 	industryTags?: { name: string; count: number }[];
 	activeIndustry?: string;
@@ -645,7 +643,7 @@ export function ResearchView({ items, kind, queryDraft, onQueryDraft, onSearch, 
 					{!body && entry?.state === 'loading' && <div className="market-research-detail-state"><LoaderCircle className="spin" size={15} /><span>{kind === 'announcement' ? '正在读取公告正文' : '正在读取研报正文'}</span></div>}
 					{!body && entry?.state === 'error' && <div className="market-research-detail-state error"><AlertTriangle size={15} /><span>{entry.error || '正文加载失败'}</span><button type="button" onClick={() => onLoadDetail(item)}>重试</button></div>}
 					<div className="market-research-fields-panel"><span className="market-research-fields-caption">关键指标</span><dl className="market-research-fields">{researchDetailFields(item).map(([label, value]) => <div key={label}><dt>{label}</dt><dd className={fieldValueClass(label)}>{value}</dd></div>)}</dl></div>
-					<div className="market-research-detail-foot"><span>{kind === 'announcement' ? '交易所公告' : item.kind === 'local-report' ? '本地研报库' : '东方财富研报'} · {formatDateTime(item.published_at)}</span>{onAskReport && item.kind === 'local-report' && <button type="button" className="market-research-ai" onClick={() => onAskReport(item)}><Bot size={12} aria-hidden="true" />AI 解读这一篇</button>}{item.url && <a href={item.url} target="_blank" rel="noreferrer"><ExternalLink size={12} aria-hidden="true" />查看原文</a>}</div>
+					<div className="market-research-detail-foot"><span>{kind === 'announcement' ? '交易所公告' : item.kind === 'local-report' ? '本地研报库' : '东方财富研报'} · {formatDateTime(item.published_at)}</span>{item.url && <a href={item.url} target="_blank" rel="noreferrer"><ExternalLink size={12} aria-hidden="true" />查看原文</a>}</div>
 				</div>}
 			</article>;
 		})}</div> : <EmptyData title="暂无匹配研究信号" detail="调整关键词或公告分类后重新检索。" />}

@@ -5,7 +5,7 @@ import {
 	SECTOR_FLOW_EMPTY_AXIS_EXTENT,
 	SECTOR_FLOW_SELECTION_STORAGE_KEY,
 	SECTOR_PRICE_EMPTY_AXIS_EXTENT,
-	buildSectorFlowPrompt,
+
 	defaultSectorFlowSelection,
 	estimateSectorFlowLabelWidth,
 	formatSectorFlowAmount,
@@ -308,31 +308,3 @@ describe('sector flow selection persistence', () => {
 	});
 });
 
-describe('sector flow AI prompt', () => {
-	const series: SectorFlowSeries[] = [{
-		code: 'BK0917',
-		name: '半导体概念',
-		trade_date: '2026-10-16',
-		points: [{ time: '09:31', main: 1_000, super_large: 900, large: 100, medium: -400, small: -600 }, { time: '15:00', main: 3_981_310_464, super_large: 830_138_880, large: 3_151_171_584, medium: -3_068_276_736, small: -944_193_536 }],
-		latest_main: 3_981_310_464,
-		meta,
-	}];
-
-	it('carries ranking, multi-day and curve evidence with the source', () => {
-		const prompt = buildSectorFlowPrompt({ dimension: 'concept', ranks, series, meta });
-		expect(prompt).toContain('概念板块');
-		expect(prompt).toContain('eastmoney:bkzj');
-		expect(prompt).toContain('半导体概念 当日 +39.81亿');
-		expect(prompt).toContain('5日 -269.06亿');
-		expect(prompt).toContain('10日 -993.74亿');
-		expect(prompt).toContain('半导体概念（2026-10-16 收盘累计 +39.81亿）');
-		expect(prompt).toContain('不要编造数据');
-	});
-
-	it('describes the industry dimension and empty selections', () => {
-		const prompt = buildSectorFlowPrompt({ dimension: 'industry', ranks: [], series: [] });
-		expect(prompt).toContain('行业板块');
-		expect(prompt).toContain('净流入前列：暂无');
-		expect(prompt).not.toContain('分时对比曲线');
-	});
-});

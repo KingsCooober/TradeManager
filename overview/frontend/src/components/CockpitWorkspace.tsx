@@ -1,4 +1,4 @@
-import { AlertTriangle, BarChart3, BookMarked, BrainCircuit, Bot, Flame, Gauge, LayoutDashboard, RefreshCw, Sparkles, WalletCards } from 'lucide-react';
+import { AlertTriangle, BarChart3, BookMarked, BrainCircuit, Flame, Gauge, LayoutDashboard, RefreshCw, WalletCards } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useId, useMemo, useState } from 'react';
 import type { BackendConfig, MarketEmotionHistory, MarketEmotionPoint, MarketIndexSnapshot, PortfolioInspectionJob, SourceHealth } from '../lib/backend';
@@ -9,7 +9,6 @@ import {
 	type AttentionItem,
 	type CockpitTarget,
 	buildAttentionItems,
-	buildCockpitBriefPrompt,
 	cockpitTargetLabels,
 	emotionPhaseTone,
 	formatPercent,
@@ -23,7 +22,6 @@ type Props = {
 	config: BackendConfig | null;
 	refreshKey: number;
 	onNavigate: (target: CockpitTarget, subView?: string) => void;
-	onAskAI: (prompt: string) => void;
 	onRefresh: () => void;
 };
 
@@ -34,7 +32,6 @@ const quickModules: Array<{ target: CockpitTarget; icon: ReactNode; detail: stri
 	{ target: 'portfolio-inspection', icon: <WalletCards size={16} aria-hidden="true" />, detail: '持仓评分与优化建议' },
 	{ target: 'stock-ai', icon: <BrainCircuit size={16} aria-hidden="true" />, detail: '个股分级研究' },
 	{ target: 'mastery', icon: <BookMarked size={16} aria-hidden="true" />, detail: '游资心法资料库' },
-	{ target: 'ai', icon: <Bot size={16} aria-hidden="true" />, detail: '基于本地数据的 AI 对话' },
 ];
 
 const loadIndexes = async (config: BackendConfig, signal: AbortSignal, publish: (data: MarketIndexSnapshot[]) => void) => {
@@ -188,7 +185,7 @@ function smoothPath(xs: number[], ys: number[]) {
 	return path;
 }
 
-export function CockpitWorkspace({ config, refreshKey, onNavigate, onAskAI, onRefresh }: Props) {
+export function CockpitWorkspace({ config, refreshKey, onNavigate, onRefresh }: Props) {
 	const indexes = useCockpitResource<MarketIndexSnapshot[]>(config, refreshKey, loadIndexes);
 	const emotion = useCockpitResource<MarketEmotionHistory>(config, refreshKey, loadEmotion);
 	const inspections = useCockpitResource<PortfolioInspectionJob[]>(config, refreshKey, loadInspections);
@@ -260,29 +257,9 @@ export function CockpitWorkspace({ config, refreshKey, onNavigate, onAskAI, onRe
 			</header>
 
 			<div className="cockpit-body">
-				{/* 主区：AI 巡查是驾驶舱的主体内容，自己滚动。 */}
-				<div className="cockpit-center">
-					{/* 简报动作放主区最上方：放在长面板底部会被直接忽略。 */}
-					<Card
-						title="AI 总控简报"
-						icon={<Sparkles size={17} aria-hidden="true" />}
-						className="cockpit-brief"
-						action={
-							<button
-								type="button"
-								className="cockpit-primary"
-								disabled={!anyLoaded}
-								title="只用本页已加载的数据，按优先级给出结论并标注来源模块"
-								onClick={() => onAskAI(buildCockpitBriefPrompt(input, attention))}
-							>
-								<Sparkles size={15} aria-hidden="true" />生成 AI 简报
-							</button>
-						}
-					>
-						{null}
-					</Card>
-
-					<CockpitPatrolPanel config={config} refreshKey={refreshKey} />
+			{/* 主区：AI 巡查是驾驶舱的主体内容，自己滚动。 */}
+			<div className="cockpit-center">
+				<CockpitPatrolPanel config={config} refreshKey={refreshKey} />
 
 					{/* 图表与快讯是固定模块：自己按分钟级采集，不跟着巡查记录的产出节奏走。 */}
 					<CockpitLiveModules config={config} refreshKey={refreshKey} onNavigate={onNavigate} />

@@ -4,7 +4,7 @@
 
 ## 运行结构
 
-Electron 启动本机 Go 服务，装配 Hermes、Codex、Python 与前端静态资源，同时提供内容采集、持久登录态和更新能力。React 工作台通过 Preload 获取后端地址与启动 Token，再使用 HTTP 查询数据、提交任务和轮询进度，通过 WebSocket 接收行情与 AI 对话事件。
+Electron 启动本机 Go 服务，装配 Hermes、Codex、Python 与前端静态资源，同时提供内容采集、持久登录态和更新能力。React 工作台通过 Preload 获取后端地址与启动 Token，再使用 HTTP 查询数据、提交任务和轮询进度，通过 WebSocket 接收行情事件。
 
 Go 领域服务有两个并列依赖：数据与本地证据，以及统一 Agent 服务。行情查询、题材计算、情绪计算和量化速览直接使用数据与规则；需要 AI 的工作流经 `agent.Service` 调用所选运行时。模型请求由 Hermes 或原生 Codex 发往配置的服务商，Go 不另设模型代理网关。
 
@@ -53,7 +53,7 @@ Hermes 与 Codex 是可选运行时。应用共享模型连接、Skills 与 MCP 
 
 深度研究的模型调用关闭工具。模型提出的问题由 `supplementStockResearch` 映射到允许的新闻、公告、研报、已有来源正文或本地方法论查询。最终报告通过来源编号、引文、条件与价格锚点校验后才标记为 AI 研究完成；失败时保留量化快照与已经完成的阶段。
 
-`ResearchService` 管理后台任务、并发限流、取消和恢复；`ResearchStore` 保存任务、版本化证据、阶段检查点与后续条件核验。恢复时检查模型 / 思考配置、请求、提示词版本与证据摘要是否一致，已完成的模型阶段可以复用。报告绑定对话读取保存时点的快照，后续核验另存记录。
+`ResearchService` 管理后台任务、并发限流、取消和恢复；`ResearchStore` 保存任务、版本化证据、阶段检查点与后续条件核验。恢复时检查模型 / 思考配置、请求、提示词版本与证据摘要是否一致，已完成的模型阶段可以复用。报告读取保存时点的快照，后续核验另存记录。
 
 持仓巡检通过 `ResolveForPortfolio` 优先复用 24 小时内成功的个股报告，或等待同一股票已运行的研究任务，缺失时才创建研究。组合刷新报价并计算仓位、现金、集中度等事实后，AI 按四个维度给出解释与评分，后端校验事实和报告来源引用并计算加权总分。组合等待结束不取消独立的共享个股研究任务。
 
@@ -69,15 +69,15 @@ Hermes 与 Codex 是可选运行时。应用共享模型连接、Skills 与 MCP 
 | 交互会话 | 原生会话创建与续接 | 原生 thread / turn 映射为应用 session / prompt 协议，独立历史 |
 | 后台研究 | 隔离任务、限定工具或关闭工具、进度和超时控制 | 隔离任务、关闭 shell 或全部工具、限定 MCP 工具、进度和超时控制 |
 
-模型密钥集中保存在应用管理的 Hermes `.env`，通用设置与 Codex 配置投影不保存模型密钥；Codex 模型进程通过子进程环境获取密钥。模型配置、思考策略与 Skills 在任务开始时绑定，重试和嵌套调用沿用该配置。`aiChatWebSocket` 在浏览器 WebSocket 与运行时 stdio 之间转发应用 JSON-RPC，前端处理正文、思考、工具进度、用量、授权和澄清事件。
+模型密钥集中保存在应用管理的 Hermes `.env`，通用设置与 Codex 配置投影不保存模型密钥；Codex 模型进程通过子进程环境获取密钥。模型配置、思考策略与 Skills 在任务开始时绑定，重试和嵌套调用沿用该配置。
 
-交互对话和无人值守任务的工具策略分别处理。个股分级研究关闭模型工具；其他后台任务使用隔离工作区和允许的工具集。Codex 的 `mcp_launcher.py` 负责 MCP 传输与受限工具适配。
+无人值守任务与后台研究的工具策略分别处理。个股分级研究关闭模型工具；其他后台任务使用隔离工作区和允许的工具集。Codex 的 `mcp_launcher.py` 负责 MCP 传输与受限工具适配。
 
 ## 内容采集与调度
 
 游资心法优先使用包内资料，定时刷新远端缓存，并生成 Skills references 与 Hermes `MEMORY.md` 的资料索引。
 
-后端入口启动调度：市场情绪同步、板块资金流采样、游资心法缓存刷新、题材库日更、持仓巡检、监控引擎与驾驶舱巡检。个股研究与持仓巡检通过 API 提交后台任务，前端轮询进度；行情和 AI 交互使用 WebSocket。
+后端入口启动调度：市场情绪同步、板块资金流采样、游资心法缓存刷新、题材库日更、持仓巡检、监控引擎与驾驶舱巡检。个股研究与持仓巡检通过 API 提交后台任务，前端轮询进度；行情使用 WebSocket。
 
 关键入口：[mastery.go](../internal/httpapi/mastery.go)、[market_emotion.go](../internal/httpapi/market_emotion.go)、[portfolio_inspection.go](../internal/httpapi/portfolio_inspection.go)。
 
@@ -91,7 +91,7 @@ Hermes 与 Codex 是可选运行时。应用共享模型连接、Skills 与 MCP 
 | `theme-radar.db` | 开盘啦题材 / 涨停快照与渐进加载缓存 |
 | `settings.json` 与用量记录 | 应用设置、模型连接配置与 Token 统计 |
 | Hermes / Codex Home | 应用管理的 Agent 配置、Skills、运行时会话与历史；Hermes 资料记忆索引 |
-| 心法目录 / 浏览器会话 / 前端 localStorage | 原文缓存、登录态、对话记录、持仓草稿与界面偏好 |
+| 心法目录 / 浏览器会话 / 前端 localStorage | 原文缓存、登录态、持仓草稿与界面偏好 |
 
 Provider 结果通过 `foundation.SourceMeta` 保留来源、抓取时间、延迟、过期、交易日、快照与回退原因。题材、梯队和情绪支持先显示缓存或阶段结果，再渐进更新。
 

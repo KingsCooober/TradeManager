@@ -3,7 +3,6 @@ import {
 	AlertTriangle,
 	BarChart3,
 	BookOpen,
-	Bot,
 	BookMarked,
 	Building2,
 	ChartCandlestick,
@@ -27,7 +26,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { sourceHealthSummary } from '../lib/source-health';
 import type {
 	BackendConfig,
-	LimitUpLadderData,
 	MarketBillboardDetail,
 	MarketBillboardItem,
 	MarketFundFlow,
@@ -50,10 +48,6 @@ import { requestJSON } from '../lib/backend';
 import { formatFuturesOpeningHands } from '../lib/futures-position';
 import {
 	type MarketOverviewView,
-	buildMarketBillboardPrompt,
-	buildMarketModulePrompt,
-	buildResearchReportPrompt,
-	buildMarketPulsePrompt,
 	findMarketOverviewModule,
 	marketOverviewGroups,
 	resolveMarketOverviewView,
@@ -78,7 +72,6 @@ import { StockPeekProvider } from './market/StockKLineModal';
 type Props = {
 	config: BackendConfig | null;
 	refreshKey: number;
-	onAskAI: (prompt: string) => void;
 };
 
 type LoadState = 'idle' | 'loading' | 'ready' | 'error';
@@ -104,7 +97,7 @@ const moduleIcons = {
 // 本地研报库每页条数（要能一页页翻到底，不再只给前 80 篇）
 const localReportsPageSize = 50;
 
-export function MarketOverviewWorkspace({ config, refreshKey, onAskAI }: Props) {
+export function MarketOverviewWorkspace({ config, refreshKey }: Props) {
 	const [activeView, setActiveView] = useState<MarketOverviewView>(() => resolveMarketOverviewView(window.location.hash));
 	const [sectorFlowRefreshKey, setSectorFlowRefreshKey] = useState(0);
 	const [themeLibraryRefreshKey, setThemeLibraryRefreshKey] = useState(0);
@@ -145,7 +138,6 @@ export function MarketOverviewWorkspace({ config, refreshKey, onAskAI }: Props) 
 	// 本地研报库分页：0 基页码 + 服务端返回的总数
 	const [localPage, setLocalPage] = useState(0);
 	const [localTotal, setLocalTotal] = useState(0);
-	const [aiPreparing, setAIPreparing] = useState(false);
 	const activeModule = useMemo(() => findMarketOverviewModule(activeView), [activeView]);
 
 	const loadPulse = useCallback(async () => {
@@ -353,64 +345,6 @@ export function MarketOverviewWorkspace({ config, refreshKey, onAskAI }: Props) 
 		window.history.replaceState(null, '', `#market/${view}`);
 	};
 
-	const activeEvidence = useMemo(() => ({
-		indexes: activeView === 'core-indexes' ? indexes : undefined,
-		industries: activeView === 'industry-momentum' ? industries : undefined,
-		flows: isFlowView(activeView) ? flows : undefined,
-		margins: activeView === 'margin-balance' ? margins : undefined,
-		futures: activeView === 'futures-position' && futuresPosition?.variety === futuresVariety ? futuresPosition : undefined,
-		futuresConsensus: activeView === 'futures-position' ? futuresConsensus : undefined,
-		billboard: activeView === 'billboard' ? billboard : undefined,
-		research: isResearchView(activeView) ? research : undefined,
-		meta: moduleMeta,
-	}), [activeView, billboard, flows, futuresConsensus, futuresPosition, futuresMembers, futuresVariety, indexes, industries, margins, moduleMeta, research]);
-
-	const hasEvidence = activeView === 'pulse'
-		? Boolean(news.length || themes.length)
-		: Boolean(activeEvidence.indexes?.length || activeEvidence.industries?.length || activeEvidence.flows?.length || activeEvidence.margins?.length || activeEvidence.futures?.rows?.length || activeEvidence.billboard?.length || activeEvidence.research?.length);
-
-	const askAI = async () => {
-		const asOf = formatDateTime(lastUpdated || new Date().toISOString());
-		if (activeView !== 'billboard') {
-			onAskAI(activeView === 'pulse' ? buildMarketPulsePrompt(news, themes, asOf) : buildMarketModulePrompt(activeView, activeEvidence, asOf));
-			return;
-		}
-		if (!config || !billboard.length || aiPreparing) return;
-		setAIPreparing(true);
-		const evidenceItems = uniqueBillboardItems(billboard, 20);
-		try {
-			const [detailResults, limitUpResult] = await Promise.all([
-				mapWithConcurrency(evidenceItems, 4, async (item) => {
-					const key = billboardDetailKey(item);
-					const existing = billboardDetails[key];
-					if (existing?.state === 'ready' && existing.detail) return { key, detail: existing.detail };
-					try {
-						return { key, detail: await requestBillboardDetail(item) };
-					} catch (error) {
-						return { key, error: errorMessage(error, '买卖五席加载失败') };
-					}
-				}),
-				requestJSON<{ data: LimitUpLadderData }>(config, '/api/v1/short-term/limit-up-ladder').then((payload) => payload.data).catch(() => null),
-			]);
-			const details: Record<string, MarketBillboardDetail | undefined> = Object.fromEntries(Object.entries(billboardDetails).filter(([, entry]) => entry.state === 'ready' && entry.detail).map(([key, entry]) => [key, entry.detail]));
-			for (const result of detailResults) {
-				if (result.detail) details[result.key] = result.detail;
-			}
-			setBillboardDetails((current) => {
-				const next = { ...current };
-				for (const result of detailResults) {
-					if (result.detail) {
-						next[result.key] = { state: 'ready', detail: result.detail };
-					} else next[result.key] = { state: 'error', error: result.error };
-				}
-				return next;
-			});
-			onAskAI(buildMarketBillboardPrompt({ items: billboard, details, limitUp: limitUpResult, meta: moduleMeta }, asOf));
-		} finally {
-			setAIPreparing(false);
-		}
-	};
-
 	const refreshing = activeView === 'pulse'
 		? pulseState === 'loading'
 		: activeView === 'theme-library'
@@ -445,17 +379,17 @@ export function MarketOverviewWorkspace({ config, refreshKey, onAskAI }: Props) 
 				<div><span>{marketOverviewGroups.find((group) => group.modules.some((module) => module.id === activeView))?.name}</span><h2>{activeModule.name}</h2><p>{activeModule.description}</p></div>
 				{activeView === 'futures-position' && <div className="market-futures-headline-stat" role="status"><span>当日四大期指多空单变化</span><strong>{moduleState === 'loading' ? '计算中…' : <FuturesHandsValue text={formatFuturesOpeningHands(futuresConsensus?.top20_net_long_change ?? null, true)} />}</strong><small>+ 多单 · − 空单 · 全部合约 · 前20会员{futuresConsensus?.trade_date ? ` · ${futuresConsensus.trade_date}` : ''}{!futuresConsensus && moduleState !== 'loading' ? ' · 共识数据不可用' : ''}</small></div>}
 				{activeView === 'futures-position' && <div className="market-futures-headline-stat market-futures-citic-stat" role="status"><span>中信当日四大期指多空单变化</span><strong>{moduleState === 'loading' ? '计算中…' : <FuturesHandsValue text={formatFuturesOpeningHands(futuresConsensus?.citic_net_long_change ?? null, true)} />}</strong><small>+ 多单 · − 空单 · 中信期货(代客) · 全部合约{futuresConsensus?.trade_date ? ` · ${futuresConsensus.trade_date}` : ''}{!futuresConsensus ? ' · 共识数据不可用' : ''}</small></div>}
-				<div>{activeView !== 'sector-flow' && activeView !== 'theme-library' && activeView !== 'national-team' && <button type="button" className="market-ai-button" onClick={() => void askAI()} disabled={!hasEvidence || aiPreparing}>{aiPreparing ? <LoaderCircle className="spin" size={16} /> : <Bot size={16} />}{aiPreparing ? '正在聚合席位与连板证据' : '交给 AI 解读'}</button>}<button type="button" className="market-refresh-button" onClick={refresh} disabled={refreshing}>{refreshing ? <LoaderCircle className="spin" size={16} /> : <RefreshCw size={16} />}刷新</button></div>
+				<div><button type="button" className="market-refresh-button" onClick={refresh} disabled={refreshing}>{refreshing ? <LoaderCircle className="spin" size={16} /> : <RefreshCw size={16} />}刷新</button></div>
 			</header>
 
-			{activeView === 'national-team' ? <ETFSubscriptionView config={config} refreshKey={refreshKey + nationalTeamRefreshKey} onAskAI={onAskAI} /> : activeView === 'sector-flow' ? <SectorFlowWorkspace config={config} refreshKey={refreshKey + sectorFlowRefreshKey} onAskAI={onAskAI} /> : activeView === 'theme-library' ? <ThemeLibraryWorkspace config={config} refreshKey={refreshKey + themeLibraryRefreshKey} /> : activeView === 'pulse' ? <PulseView news={news} themes={themes} themeMeta={themeMeta} sources={sources} state={pulseState} error={pulseError} lastUpdated={lastUpdated} /> : <ModuleState state={moduleState} error={moduleError}>
+			{activeView === 'national-team' ? <ETFSubscriptionView config={config} refreshKey={refreshKey + nationalTeamRefreshKey} /> : activeView === 'sector-flow' ? <SectorFlowWorkspace config={config} refreshKey={refreshKey + sectorFlowRefreshKey} /> : activeView === 'theme-library' ? <ThemeLibraryWorkspace config={config} refreshKey={refreshKey + themeLibraryRefreshKey} /> : activeView === 'pulse' ? <PulseView news={news} themes={themes} themeMeta={themeMeta} sources={sources} state={pulseState} error={pulseError} lastUpdated={lastUpdated} /> : <ModuleState state={moduleState} error={moduleError}>
 				{activeView === 'core-indexes' && <CoreIndexView indexes={indexes} selectedID={selectedIndexID} onSelect={setSelectedIndexID} series={indexSeries} seriesLoading={seriesLoading} meta={moduleMeta} />}
 				{activeView === 'industry-momentum' && <IndustryMomentumView items={industries} meta={moduleMeta} />}
 				{isFlowView(activeView) && <FundFlowView key={activeView} items={flows} dimension={flowDimension(activeView)} meta={moduleMeta} />}
 				{activeView === 'margin-balance' && <MarginBalanceView items={margins} limit={marginLimit} onLimit={setMarginLimit} meta={moduleMeta} />}
 				{activeView === 'futures-position' && <FuturesPositionView series={futuresPosition} members={futuresMembers} consensus={futuresConsensus} variety={futuresVariety} onVariety={setFuturesVariety} meta={moduleMeta} />}
 				{activeView === 'billboard' && <BillboardView items={billboard} tradeDate={tradeDate} onTradeDate={setTradeDate} meta={moduleMeta} details={billboardDetails} onLoadDetail={loadBillboardDetail} />}
-				{isResearchView(activeView) && <ResearchView kind={researchKind(activeView)} items={research} queryDraft={searchDraft} onQueryDraft={setSearchDraft} onSearch={submitResearch} category={announcementCategory} onCategory={setAnnouncementCategory} meta={moduleMeta} details={researchDetails} onLoadDetail={loadResearchDetail} onAskReport={(item) => onAskAI(buildResearchReportPrompt(item))} industryTags={activeView === 'local-reports' ? localIndustryTags : undefined} activeIndustry={localIndustry} onIndustry={(name) => { setLocalIndustry(name); setLocalPage(0); }} pager={activeView === 'local-reports' ? { page: localPage, pageSize: localReportsPageSize, total: localTotal, onPage: setLocalPage } : undefined} />}
+				{isResearchView(activeView) && <ResearchView kind={researchKind(activeView)} items={research} queryDraft={searchDraft} onQueryDraft={setSearchDraft} onSearch={submitResearch} category={announcementCategory} onCategory={setAnnouncementCategory} meta={moduleMeta} details={researchDetails} onLoadDetail={loadResearchDetail} industryTags={activeView === 'local-reports' ? localIndustryTags : undefined} activeIndustry={localIndustry} onIndustry={(name) => { setLocalIndustry(name); setLocalPage(0); }} pager={activeView === 'local-reports' ? { page: localPage, pageSize: localReportsPageSize, total: localTotal, onPage: setLocalPage } : undefined} />}
 			</ModuleState>}
 		</div>
 	</section>
@@ -464,15 +398,6 @@ export function MarketOverviewWorkspace({ config, refreshKey, onAskAI }: Props) 
 
 function billboardDetailKey(item: MarketBillboardItem) {
 	return `${item.trade_date}|${item.symbol}|${item.reason}`;
-}
-
-function uniqueBillboardItems(items: MarketBillboardItem[], limit: number) {
-	const seen = new Set<string>();
-	return items.filter((item) => {
-		if (seen.has(item.symbol)) return false;
-		seen.add(item.symbol);
-		return true;
-	}).slice(0, limit);
 }
 
 function newsSourceName(source?: string) {
@@ -555,26 +480,6 @@ function formatTime(value?: string) {
 	const date = new Date(value);
 	if (Number.isNaN(date.getTime())) return '--:--';
 	return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-}
-
-function formatDateTime(value: string) {
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime())) return value;
-	return date.toLocaleString('zh-CN', { hour12: false });
-}
-
-async function mapWithConcurrency<T, R>(items: T[], concurrency: number, mapper: (item: T, index: number) => Promise<R>): Promise<R[]> {
-	const results = new Array<R>(items.length);
-	let nextIndex = 0;
-	const workers = Array.from({ length: Math.min(Math.max(1, concurrency), items.length) }, async () => {
-		while (nextIndex < items.length) {
-			const index = nextIndex;
-			nextIndex += 1;
-			results[index] = await mapper(items[index], index);
-		}
-	});
-	await Promise.all(workers);
-	return results;
 }
 
 function formatPercent(value: number) {

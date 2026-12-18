@@ -1,5 +1,5 @@
 import type { SourceMeta } from './backend';
-import { etfMoney, type ETFChartPoint } from './national-team';
+import { type ETFChartPoint } from './national-team';
 export type ETFSubscriptionPoint = {
  date: string; previous_date: string; shares: number | null; previous_shares: number | null;
  share_change: number | null; close: number | null; price_date: string; estimated_net: number | null; verification: string;
@@ -72,19 +72,6 @@ export function subscriptionWindowNet(data: ETFSubscriptionDashboard): number | 
  const days = data.days.filter((day) => data.latest_complete_date && day.date <= data.latest_complete_date);
  if (!days.length || days.some((day) => day.estimated_net == null || !Number.isFinite(day.estimated_net))) return null;
  return days.reduce((sum, day) => sum + day.estimated_net!, 0);
-}
-export function subscriptionPrompt(data: ETFSubscriptionDashboard, day: ETFSubscriptionDay | undefined, meta: SourceMeta): string {
- return [
-  '请解读以下宽基 ETF 全市场净申赎估算，严格区分匿名申赎与国家队实名持仓。',
-  '金额逐只按（当日份额−上一披露交易日份额）×同一份额所属日期的收盘价计算，再求和。收盘价替代净值有误差。不得用盘中大单净额推断申赎或国家队买卖。',
-  `来源 ${meta.source}；快照生成 ${data.source_generated_at || '未知'}；抓取 ${meta.fetched_at}；缓存 ${meta.stale ? '是' : '否'}。`,
-  `所选披露日期 ${day?.date || '未知'}，比较基准 ${day?.previous_date || '未知'}；覆盖 ${day?.coverage ?? 0}/${data.expected}；全池估算净申购 ${etfMoney(day?.estimated_net)}。`,
-  `所示窗口 ${data.start_date} 至 ${data.latest_date}，区间估算净申购 ${etfMoney(subscriptionWindowNet(data))}。份额每日披露，不能把抓取时间称为实时资金发生时间。`,
-  ...(data.today_trial ? [`当日试算 ${data.today_trial.date}，状态 ${data.today_trial.status}；今日份额 ${data.today_trial.share_coverage}/${data.today_trial.expected}，可算 ${data.today_trial.coverage}/${data.today_trial.expected}，全池试算 ${etfMoney(data.today_trial.estimated_net)}。当日份额或价格未齐备时，全池未知，不能写成零；不把上一披露日份额变化改称今日净申购。`] : []),
-  ...data.series.map((item) => { const point = item.points.find((p) => p.date === day?.date); return `${item.name}（${item.code}）：份额差 ${point?.share_change ?? '缺失'} 份，测算收盘价 ${point?.close ?? '缺失'}，价格日期 ${point?.price_date || '缺失'}，估算净申购 ${etfMoney(point?.estimated_net)}，核验 ${point?.verification || '未提供'}。`; }),
-  `数据限制 ${data.warnings.join('；') || '见各日覆盖率与逐项核验'}。实名报告参考日期 ${data.report_date || '未知'}，报告持有人不是盘中账户识别证据。`,
-  '只分析 ETF 申赎方向、持续性、覆盖与数据限制，不能把全池净申购额称为国家队实际买入额；不能为了符合预期而改动金额方向。',
- ].join('\n');
 }
 
 export type ETFSubscriptionTrialItem = {

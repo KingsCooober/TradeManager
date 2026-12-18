@@ -367,10 +367,10 @@ function proxyUpgrade(req, socket, head) {
 /**
  * 把 HTTP server 的 `upgrade` 事件接到 easy-stock 上游。
  *
- * ⚠️ 这段必须真挂上去，否则 AI 对话（/api/v1/ai/ws）和实时行情（/api/v1/ws/stream）
+ * ⚠️ 这段必须真挂上去，否则实时行情（/api/v1/ws/stream）
  *    根本连不通：浏览器 WebSocket 握手无人处理 → socket 被静默丢弃 →
- *    前端要等满 20s 的 HANDSHAKE_TIMEOUT_MS 才报「连接 Agent 运行时超时」。
- *    症状很像「Hermes 挂了」，实际是代理层漏挂事件。
+ *    前端会一直停留在「实时流待命」状态。症状很像「行情服务挂了」，
+ *    实际是代理层漏挂事件。
  *
  * @param {import('http').Server} server app.listen() 的返回值
  */

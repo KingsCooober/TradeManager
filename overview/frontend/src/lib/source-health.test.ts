@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { SourceHealth } from './backend';
 import { sourceHealthSummary, sourceStatusLabel } from './source-health';
-import { buildAttentionItems, buildCockpitBriefPrompt } from './cockpit';
+import { buildAttentionItems } from './cockpit';
 
 it('excludes reserved and untested sources from outage alerts', () => {
 	const sources: SourceHealth[] = [
@@ -13,5 +13,4 @@ it('excludes reserved and untested sources from outage alerts', () => {
 	expect(buildAttentionItems({ sources }).some((item) => item.id === 'sources-failed')).toBe(false);
 	expect(sourceStatusLabel(sources[1])).toBe('未启用（预留）');
 	expect(sourceStatusLabel(sources[2])).toBe('尚未检测');
-	expect(buildCockpitBriefPrompt({ sources }, [])).toContain('1/2');
 });

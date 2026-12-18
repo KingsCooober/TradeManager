@@ -1,4 +1,4 @@
-import { Activity, AlertTriangle, ArrowDown, ArrowDownUp, ArrowUp, Check, LoaderCircle, RefreshCw, Search, Sparkles, TrendingDown, TrendingUp, Trophy, X } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowDown, ArrowDownUp, ArrowUp, Check, LoaderCircle, RefreshCw, Search, TrendingDown, TrendingUp, Trophy, X } from 'lucide-react';
 import { type MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BackendConfig, SectorFlowRank, SectorFlowSeries, SectorPriceSeries, SourceMeta } from '../lib/backend';
 import { requestJSON } from '../lib/backend';
@@ -9,7 +9,6 @@ import {
 	SECTOR_FLOW_EMPTY_AXIS_EXTENT,
 	SECTOR_FLOW_PERIODS,
 	SECTOR_PRICE_EMPTY_AXIS_EXTENT,
-	buildSectorFlowPrompt,
 	defaultSectorFlowSelection,
 	estimateSectorFlowLabelWidth,
 	formatSectorFlowAmount,
@@ -49,10 +48,9 @@ const RANK_LIMIT = 600;
 type Props = {
 	config: BackendConfig | null;
 	refreshKey: number;
-	onAskAI: (prompt: string) => void;
 };
 
-export function SectorFlowWorkspace({ config, refreshKey, onAskAI }: Props) {
+export function SectorFlowWorkspace({ config, refreshKey }: Props) {
 	const [dimension, setDimension] = useState<SectorFlowDimension>('concept');
 	const [ranks, setRanks] = useState<SectorFlowRank[]>([]);
 	const [meta, setMeta] = useState<SourceMeta | null>(null);
@@ -309,10 +307,6 @@ export function SectorFlowWorkspace({ config, refreshKey, onAskAI }: Props) {
 		[ranks, period],
 	);
 
-	const askAI = () => {
-		onAskAI(buildSectorFlowPrompt({ dimension, ranks, series: chartSeries, meta, time: new Date().toLocaleString('zh-CN') }));
-	};
-
 	return (
 		<div className="sector-flow-workspace">
 			<section className="sector-flow-control-panel" aria-label="资金流向筛选与操作">
@@ -332,9 +326,6 @@ export function SectorFlowWorkspace({ config, refreshKey, onAskAI }: Props) {
 					<Search size={14} aria-hidden="true" />
 					<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`搜索名称或代码，如${dimension === 'concept' ? '半导体' : '银行'}`} aria-label="搜索板块名称" />
 				</label>
-				<div className="sector-flow-actions">
-					<button type="button" className="sector-flow-button primary" onClick={askAI} disabled={!ranks.length}><Sparkles size={16} aria-hidden="true" />问 AI</button>
-				</div>
 			</section>
 
 			<section className="market-flow-summary sector-flow-summary" aria-label="板块资金概览">

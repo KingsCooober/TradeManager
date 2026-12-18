@@ -10,7 +10,7 @@
 //      早期只靠 ②，遇到「身份/阶段/领导力」这类多列并排的表会把分数当成
 //      名称（显示成「43」），所以现在把 ① 作为主路径。
 //
-// 与 App 的连接：菜单需要「跳转 + 预填 prompt」这类能力，通过绑定一个
+// 与 App 的连接：菜单需要「跳转」这类能力，通过绑定一个
 // handler 注入（见 bindStockMenu），避免 lib 反向依赖组件层。
 
 import { isWatched, markWatched, unmarkWatched } from './watchlist-registry';
@@ -28,8 +28,6 @@ export type StockMenuHandlers = {
 	addWatch: (target: StockMenuTarget) => Promise<string>;
 	/** 从关注仓移除；返回提示文案。 */
 	removeWatch: (target: StockMenuTarget) => Promise<string>;
-	/** 进入 AI 对话并预填该股分析 prompt。 */
-	askAI: (target: StockMenuTarget) => void;
 	/** 跳到题材库并定位到该股。 */
 	openThemeLibrary: (target: StockMenuTarget) => void;
 };
@@ -137,7 +135,7 @@ function showNotice(text: string) {
 	noticeTimer = window.setTimeout(() => node?.classList.remove('is-open'), 2600);
 }
 
-type MenuItem = { action: 'addWatch' | 'removeWatch' | 'askAI' | 'openThemeLibrary'; label: string; hint: string; icon: string };
+type MenuItem = { action: 'addWatch' | 'removeWatch' | 'openThemeLibrary'; label: string; hint: string; icon: string };
 
 /** 菜单项按上下文变化：已经在关注仓里的股票不该再出现「加入关注」。 */
 function itemsFor(target: StockMenuTarget): MenuItem[] {
@@ -146,7 +144,6 @@ function itemsFor(target: StockMenuTarget): MenuItem[] {
 		: { action: 'addWatch', label: '加入关注', hint: '加到关注仓，持续跟踪', icon: 'plus' };
 	return [
 		watchItem,
-		{ action: 'askAI', label: 'AI 分析', hint: '进入 AI 对话分析该股', icon: 'spark' },
 		{ action: 'openThemeLibrary', label: '题材库', hint: '查看相关题材与标的', icon: 'book' },
 	];
 }
@@ -154,7 +151,6 @@ function itemsFor(target: StockMenuTarget): MenuItem[] {
 const ICONS: Record<string, string> = {
 	plus: 'M8 3v10M3 8h10',
 	trash: 'M3 4h10M6 4V3h4v1M5 4l.5 9h5L11 4',
-	spark: 'M8 2l1.6 4.4L14 8l-4.4 1.6L8 14l-1.6-4.4L2 8l4.4-1.6z',
 	book: 'M3 3h4a1.5 1.5 0 011.5 1.5V13A1.2 1.2 0 007.3 12H3zM13 3H9.5A1.5 1.5 0 008 4.5V13a1.2 1.2 0 011.2-1H13z',
 };
 
@@ -233,8 +229,7 @@ function buildMenu(target: StockMenuTarget): HTMLDivElement {
 					});
 				return;
 			}
-			if (item.action === 'askAI') handlers.askAI(active);
-			else handlers.openThemeLibrary(active);
+			handlers.openThemeLibrary(active);
 		});
 		menu.appendChild(button);
 	}

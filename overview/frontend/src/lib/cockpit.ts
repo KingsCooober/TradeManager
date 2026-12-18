@@ -1,7 +1,7 @@
 import type { MarketEmotionHistory, MarketEmotionPoint, MarketIndexSnapshot, PortfolioInspectionJob, SourceHealth } from './backend';
 import { isSourceFailure, sourceHealthSummary } from './source-health';
 
-export type CockpitTarget = 'market' | 'limit-up' | 'themes' | 'portfolio-inspection' | 'stock-ai' | 'mastery' | 'ai' | 'token-usage';
+export type CockpitTarget = 'market' | 'limit-up' | 'themes' | 'portfolio-inspection' | 'stock-ai' | 'mastery' | 'token-usage';
 
 export type AttentionLevel = 'danger' | 'warn' | 'info';
 
@@ -27,7 +27,6 @@ export const cockpitTargetLabels: Record<CockpitTarget, string> = {
 	'portfolio-inspection': '持仓巡检',
 	'stock-ai': '个股分析',
 	mastery: '游资心法',
-	ai: 'AI 对话',
 	'token-usage': 'Token 统计',
 };
 
@@ -144,36 +143,4 @@ export function buildAttentionItems(input: CockpitInput): AttentionItem[] {
 		return [{ id: 'all-clear', level: 'info', title: '暂无需要处理的事项', detail: '已加载的模块均未触发提醒规则', target: null }];
 	}
 	return items;
-}
-
-export function buildCockpitBriefPrompt(input: CockpitInput, attention: AttentionItem[]): string {
-	const lines: string[] = [];
-	const indexes = (input.indexes || []).slice(0, 6).map((index) => `${index.name} ${formatPercent(index.change_percent)}`);
-	if (indexes.length) lines.push(`指数：${indexes.join('；')}`);
-	const latest = input.emotion?.latest;
-	if (latest) {
-		lines.push(`情绪：阶段「${latest.phase}」，情绪分 ${Math.round(latest.emotion_score)}，涨停 ${latest.raw?.limit_up_count ?? '--'} 家，跌停 ${latest.raw?.limit_down_count ?? '--'} 家，最高连板 ${latest.raw?.max_streak ?? '--'} 板`);
-	}
-	const inspection = latestInspection(input.inspections);
-	const conclusion = inspection?.report?.conclusion;
-	if (conclusion) {
-		lines.push(`持仓：健康分 ${conclusion.health_score}，风险等级 ${conclusion.risk_level}，主要风险：${(conclusion.primary_risks || []).slice(0, 3).join('；') || '无'}`);
-	}
-	const sourceSummary = sourceHealthSummary(input.sources || []);
-	const failed = sourceSummary.failed.map((source) => source.name);
-	lines.push(`数据源：${sourceSummary.healthy}/${sourceSummary.total || '--'} 探测通过${sourceSummary.unknown ? `，${sourceSummary.unknown} 个未检测` : ''}${failed.length ? `，异常：${failed.join('、')}` : ''}`);
-	const alerts = attention.filter((item) => item.level !== 'info').map((item) => `[${item.level === 'danger' ? '高' : '中'}] ${item.title}`);
-	lines.push(`需要处理：${alerts.length ? alerts.join('；') : '无'}`);
-
-	return [
-		'请基于下面 AI 总控台页面已加载的汇总数据，生成一份 AI 总控简报，按以下结构输出：',
-		'1. 市场状态：一句话概括指数与情绪的关系；',
-		'2. 需要你处理的事项：按优先级列出，并说明依据来自哪个模块；',
-		'3. 持仓风险：如有巡检数据，指出最需要关注的一条；',
-		'4. 数据可靠性：标出异常或缺失的数据源，说明哪些结论因此不可靠。',
-		'',
-		'约束：只使用下列数据，不要编造实时行情或未提供的指标；每个结论标注数据来源模块；结尾注明本简报不构成投资建议。',
-		'',
-		...lines,
-	].join('\n');
 }

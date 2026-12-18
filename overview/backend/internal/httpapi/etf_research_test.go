@@ -101,10 +101,6 @@ func TestETFGenericAPICreationPersistenceAndStockIsolation(t *testing.T) {
 	if w = call("GET", "/api/v1/stocks/research", ""); strings.Contains(w.Body.String(), job.ID) {
 		t.Fatal("stock-only history includes ETF")
 	}
-	text, err := server.stockResearchChatContext(ctx, job.ID)
-	if err != nil || !strings.Contains(text, `"etf"`) || strings.Contains(text, `"rule_baseline"`) {
-		t.Fatal("ETF chat context incorrect", err)
-	}
 	w = call("DELETE", "/api/v1/instruments/research/"+job.ID, "")
 	if w.Code != 200 {
 		t.Fatal(w.Body.String())

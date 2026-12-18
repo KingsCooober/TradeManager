@@ -6,7 +6,7 @@ import { etfFixture } from '../test-utils/etf-fixture';
 import { researchPlanText } from '../lib/stock-research';
 import { searchStockDirectory } from '../lib/stock-analysis';
 
-const props = {view:'research' as const,copied:false,exporting:false,onCopy:()=>{},onExport:()=>{},onRefresh:()=>{},onAskAI:()=>{}};
+const props = {view:'research' as const,copied:false,exporting:false,onCopy:()=>{},onExport:()=>{},onRefresh:()=>{}};
 describe('ETF reports and shared research',()=>{
  it('renders persisted ETF reports without stock fields and preserves precision in copy',()=>{
   const a = JSON.parse(JSON.stringify(etfFixture()));

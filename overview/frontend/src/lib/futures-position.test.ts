@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { MarketFuturesConsensus, MarketFuturesMembers, MarketFuturesPositionSeries } from './backend';
 import { buildFuturesOpeningAggregate, buildFuturesOpeningStats, formatFuturesOpeningHands } from './futures-position';
-import { buildMarketModulePrompt } from './market-overview';
 import { FuturesPositionView } from '../components/market/MarketDataViews';
 
 function fixture(): { series: MarketFuturesPositionSeries; members: MarketFuturesMembers } {
@@ -141,16 +140,4 @@ describe('futures opening statistics presentation', () => {
 		expect(render(fixture().members, fixture().series, 'IH')).not.toContain('IF2609');
 	});
 
-	it('sends the same qualified values and source to AI', () => {
-		const { series, members } = fixture();
-		members.meta.stale = true;
-		const prompt = buildMarketModulePrompt('futures-position', { futures: series, futuresConsensus: consensusFixture() }, '2026-09-05');
-		expect(prompt).toContain('全部合约前20会员多空单净值 -4,000 手');
-		expect(prompt).toContain('当日多空单变化 -600 手');
-		expect(prompt).toContain('中信期货(代客)当日多空单变化 -320 手');
-		expect(prompt).toContain('eastmoney:futures-position');
-		const missing = buildMarketModulePrompt('futures-position', { futures: series }, '2026-09-05');
-		expect(missing).not.toContain('总新开多单');
-		expect(missing).toContain('机构多空单”是股指期货前20会员持仓口径');
-	});
 });

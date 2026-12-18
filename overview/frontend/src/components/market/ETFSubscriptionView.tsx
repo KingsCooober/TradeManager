@@ -2,14 +2,14 @@ import { Activity, ArrowUpRight, Bot, CheckCheck, Database, Download, Pause, Pla
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type BackendConfig, type SourceMeta } from '../../lib/backend';
 import { etfMoney, etfTime } from '../../lib/national-team';
-import { subscriptionChartPoints, subscriptionPrompt, subscriptionWindowNet, subscriptionTrialStatus, subscriptionRangeBounds, subscriptionPresetRange, subscriptionRangeError, subscriptionWindow, type ETFSubscriptionPeriod, type ETFSubscriptionRange, type ETFSubscriptionTrial } from '../../lib/etf-subscription';
+import { subscriptionChartPoints, subscriptionWindowNet, subscriptionTrialStatus, subscriptionRangeBounds, subscriptionPresetRange, subscriptionRangeError, subscriptionWindow, type ETFSubscriptionPeriod, type ETFSubscriptionRange, type ETFSubscriptionTrial } from '../../lib/etf-subscription';
 import { ModuleState } from './MarketDataViews';
 import { ETFSubscriptionChart } from './ETFSubscriptionChart';
 import { loadETFSubscriptionSnapshot, readETFSubscriptionSnapshot, type ETFSubscriptionPayload } from '../../lib/etf-subscription-cache';
 import './national-team-etf.css';
 
-type Props = { config: BackendConfig | null; refreshKey: number; onAskAI: (prompt: string) => void };
-export function ETFSubscriptionView({ config, refreshKey, onAskAI }: Props) {
+type Props = { config: BackendConfig | null; refreshKey: number };
+export function ETFSubscriptionView({ config, refreshKey }: Props) {
  const [payload, setPayload] = useState<ETFSubscriptionPayload | null>(() => readETFSubscriptionSnapshot(config));
  const [busy, setBusy] = useState(false);
  const [error, setError] = useState('');
@@ -93,7 +93,7 @@ export function ETFSubscriptionView({ config, refreshKey, onAskAI }: Props) {
      <ETFSubscriptionChart key={`${code}-${cumulative}-${range?.start}-${range?.end}`} points={points} />
      <footer>{cumulative ? '累计从本窗口首个披露交易日起算，不是持仓金额。' : '每个点为该交易日估算净申购。'} 同一日期必须有全部 22 只 ETF 的份额基准及对应日收盘价才计算池合计；缺失保留断点，累计在缺失后停止。池曲线截至最新齐备日，未齐备的新披露日期在明细中单独查看；最新价不用于重算历史申赎。</footer>
     </section>
-    <div className="national-team-table-toolbar"><label><Search size={14} /><input aria-label="搜索净申购 ETF" placeholder="搜索 ETF / 代码 / 指数" value={query} onChange={(event) => setQuery(event.target.value)} /></label><span>{date} · 正数为净申购，负数为净赎回</span><button type="button" onClick={exportCSV}><Download size={14} />导出明细</button><button type="button" onClick={() => data && payload && onAskAI(subscriptionPrompt(data, day, payload.meta))}><Bot size={14} />交给 AI 解读</button></div>
+    <div className="national-team-table-toolbar"><label><Search size={14} /><input aria-label="搜索净申购 ETF" placeholder="搜索 ETF / 代码 / 指数" value={query} onChange={(event) => setQuery(event.target.value)} /></label><span>{date} · 正数为净申购，负数为净赎回</span><button type="button" onClick={exportCSV}><Download size={14} />导出明细</button></div>
     <div className="market-data-table etf-subscription-table" data-tt-grid="etf-subscriptions"><header><span>ETF / 跟踪指数</span><span>份额（万份）</span><span>份额变化（万份）</span><span>测算收盘价</span><span>估算净申购</span><span>份额核验</span><span>最新价 / 行情时间</span></header>{rows.map(({ item, point }) => <article key={item.code}>
      <span><strong title={item.name}>{item.name}</strong><small>{item.code} · {item.index} · {item.exchange === 'SSE' ? '沪市' : '深市'}</small></span>
      <span>{wan(point?.shares)}</span><span className={tone(point?.share_change)}>{wan(point?.share_change, true)}</span>

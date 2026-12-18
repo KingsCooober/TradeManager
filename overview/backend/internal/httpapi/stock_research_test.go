@@ -250,24 +250,8 @@ func TestResearchAPIHistorySnapshotAndReportBoundChat(t *testing.T) {
 			t.Fatalf("read failed: %s", result.Body.String())
 		}
 	}
-	frame := []byte(`{"method":"prompt.submit","params":{"text":"反证是什么？","analysis_id":"` + job.ID + `"}}`)
-	enriched := string(server.enrichHermesPrompt(ctx, frame))
-	if !strings.Contains(enriched, "完整研判完成") || !strings.Contains(enriched, "m-price") || !strings.Contains(enriched, "cutoff_at") {
-		t.Fatal("chat was not bound to saved evidence")
-	}
-	var decoded struct {
-		Params map[string]any `json:"params"`
-	}
-	_ = json.Unmarshal([]byte(enriched), &decoded)
-	if _, exists := decoded.Params["analysis_id"]; exists {
-		t.Fatal("private metadata forwarded to Hermes")
-	}
 	if result := call("DELETE", "/api/v1/stocks/research/"+job.ID, ""); result.Code != 200 {
 		t.Fatal(result.Body.String())
-	}
-	missing := string(server.enrichHermesPrompt(ctx, frame))
-	if !strings.Contains(missing, "未找到") {
-		t.Fatal("missing report silently unbound")
 	}
 	if result := call("GET", "/api/v1/stocks/research/"+job.ID, ""); result.Code != 404 {
 		t.Fatalf("deleted record: %d", result.Code)
@@ -310,18 +294,6 @@ func TestStockResearchRecordsTokenUsageByModule(t *testing.T) {
 	}
 	if len(server.tokenUsage.Entries) == 0 || server.tokenUsage.Entries[0].Module != "stock-analysis" || server.tokenUsage.Entries[0].Total != 1150 {
 		t.Fatalf("token usage = %+v", server.tokenUsage.Entries)
-	}
-}
-
-func TestResearchChatWithoutStoreRemovesMetadataAndRefusesToInventReport(t *testing.T) {
-	server := &Server{}
-	data := server.enrichHermesPrompt(context.Background(), []byte(`{"method":"prompt.submit","params":{"text":"继续","analysis_id":"missing"}}`))
-	var frame struct {
-		Params map[string]any `json:"params"`
-	}
-	_ = json.Unmarshal(data, &frame)
-	if _, exists := frame.Params["analysis_id"]; exists || !strings.Contains(frame.Params["text"].(string), "不可用") {
-		t.Fatal("missing-store fallback lost binding constraint")
 	}
 }
 

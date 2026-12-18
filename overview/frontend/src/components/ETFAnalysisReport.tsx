@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Clipboard, Download, RefreshCw, MessageCircle, FileText, ChartNoAxesCombined, CircleAlert, Layers3, ChevronDown, Check, Clock3, ArrowUpRight } from 'lucide-react';
+import { Clipboard, Download, RefreshCw, FileText, ChartNoAxesCombined, CircleAlert, Layers3, ChevronDown, Check, Clock3, ArrowUpRight } from 'lucide-react';
 import type { ETFAnalysis, ETFNAVPoint } from '../lib/backend';
 import type { ResearchVerification } from '../lib/stock-research';
 import { safeResearchURL } from '../lib/stock-research';
@@ -41,8 +41,8 @@ export function etfSnapshotText(analysis: ETFAnalysis) {
  ].join('\n');
 }
 
-type Props = { analysis: ETFAnalysis; view: 'research' | 'expectation' | 'risk'; copied: boolean; exporting: boolean; onCopy: () => void; onExport: () => void; onRefresh: () => void; onAskAI: () => void; verification?: ResearchVerification; verifying?: boolean; onVerify?: () => void };
-export function ETFAnalysisReport({ analysis, view, copied, exporting, onCopy, onExport, onRefresh, onAskAI, verification, verifying, onVerify }: Props) {
+type Props = { analysis: ETFAnalysis; view: 'research' | 'expectation' | 'risk'; copied: boolean; exporting: boolean; onCopy: () => void; onExport: () => void; onRefresh: () => void; verification?: ResearchVerification; verifying?: boolean; onVerify?: () => void };
+export function ETFAnalysisReport({ analysis, view, copied, exporting, onCopy, onExport, onRefresh, verification, verifying, onVerify }: Props) {
  const data = analysis.etf, p = data.profile;
  const [showFacts, setShowFacts] = useState(!analysis.research_report);
  const hasQuote = analysis.quote.price > 0;
@@ -69,8 +69,7 @@ export function ETFAnalysisReport({ analysis, view, copied, exporting, onCopy, o
      <button type="button" onClick={onRefresh}><RefreshCw size={14} aria-hidden="true"/>重新分析</button>
      <button type="button" onClick={onCopy}>{copied ? <Check size={14} aria-hidden="true"/> : <Clipboard size={14} aria-hidden="true"/>}{copied ? '已复制' : '复制报告'}</button>
      <button type="button" onClick={onExport} disabled={exporting}><Download size={14} aria-hidden="true"/>{exporting ? '生成中…' : '导出长图'}</button>
-     <button type="button" className="primary" onClick={onAskAI}><MessageCircle size={14} aria-hidden="true"/>追问 AI</button>
-    </div>
+   </div>
    </div>
   </section>
   {data.direction && view === 'research' && <ETFDirectionPanel direction={data.direction} />}
