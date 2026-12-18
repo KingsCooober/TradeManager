@@ -23,11 +23,8 @@ func portfolioScoreForPrompt(t *testing.T, prompt string) string {
 		t.Fatal("missing scoring payload")
 	}
 	var input struct {
-		Version  string `json:"contract_version"`
-		Evidence []struct {
-			ID  string                          `json:"evidence_id"`
-			Ref portfolioinspection.EvidenceRef `json:"reference"`
-		} `json:"evidence_catalog"`
+		Version  string                                    `json:"contract_version"`
+		Evidence map[string]portfolioinspection.EvidenceRef `json:"evidence_catalog"`
 		Actions []portfolioinspection.ScoringAction `json:"action_catalog"`
 	}
 	if err := json.NewDecoder(strings.NewReader(payload)).Decode(&input); err != nil {
@@ -36,11 +33,11 @@ func portfolioScoreForPrompt(t *testing.T, prompt string) string {
 	var report portfolioinspection.AIReport
 	_ = json.Unmarshal([]byte(validPortfolioScoreJSON), &report)
 	report.ContractVersion = input.Version
-	for i := range report.Dimensions {
-		for j, ref := range report.Dimensions[i].EvidenceRefs {
-			for _, e := range input.Evidence {
-				if ref == e.Ref {
-					report.Dimensions[i].EvidenceRefs[j] = portfolioinspection.EvidenceRef{EvidenceID: e.ID}
+	for id, ref := range input.Evidence {
+		for i := range report.Dimensions {
+			for j, candidate := range report.Dimensions[i].EvidenceRefs {
+				if candidate == ref {
+					report.Dimensions[i].EvidenceRefs[j] = portfolioinspection.EvidenceRef{EvidenceID: id}
 				}
 			}
 		}

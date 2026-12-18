@@ -7102,12 +7102,12 @@ a:focus-visible {
 	padding: 7px 8px 5px;
 	font-size: 11px;
 	line-height: 1.5;
-	color: var(--theme-muted);
+	color: var(--theme-muted, #56657a);
 	font-variant-numeric: tabular-nums;
 }
 .kline-hover-bar span { white-space: nowrap; }
-.kline-hover-bar .kline-hover-date { margin-right: 2px; font-weight: 700; color: var(--theme-text); }
-.kline-hover-bar b { font-weight: 600; color: var(--theme-text); }
+.kline-hover-bar .kline-hover-date { margin-right: 2px; font-weight: 700; color: var(--theme-text, #172033); }
+.kline-hover-bar b { font-weight: 600; color: var(--theme-text, #172033); }
 .kline-hover-bar .up { color: var(--up); }
 .kline-hover-bar .down { color: var(--down); }
 

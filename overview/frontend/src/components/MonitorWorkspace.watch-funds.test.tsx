@@ -4,7 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { requestJSON } from '../lib/backend';
 import { MonitorWorkspace } from './MonitorWorkspace';
 
-vi.mock('../lib/backend', () => ({ requestJSON: vi.fn() }));
+vi.mock('../lib/backend', () => ({
+	requestJSON: vi.fn(),
+	resolveNetworkURL: () => new URL('http://localhost/api/v1/monitor/stream'),
+}));
 
 const config = { backendUrl: 'http://localhost', token: '' };
 const meta = { source: 'fixture', fetched_at: '2026-11-02T09:32:44Z', available_fields: ['net_inflow', 'net_inflow_ratio', 'main_net_inflow', 'main_net_inflow_ratio', 'retail_net_inflow', 'retail_net_inflow_ratio'] };

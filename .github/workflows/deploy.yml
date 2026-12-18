@@ -52,6 +52,27 @@ jobs:
             echo "后端未改动，跳过编译上传"
           fi
 
+      # ── E：前端产物新鲜度闸门 ─────────────────────────────────────────
+      # public/overview-app 是随 git 提交的静态产物，服务器 git reset 后直接生效。
+      # 源码（overview/frontend）改了、产物没跟着重打，线上就会跑旧页面——
+      # 曾经只能靠「谁记得手工同步」。这里直接卡住部署，提示先发布产物。
+      # 发布命令：npm run publish:overview（构建 + 同步 + 提交产物）。
+      - name: 判断前端产物是否同步
+        run: |
+          set -e
+          BEFORE="${{ github.event.before }}"
+          if [ "${{ github.event_name }}" != "push" ] || [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            echo "非 push 触发或无法取得 before，跳过前端产物检查"
+            exit 0
+          fi
+          SRC_CHANGED=$(git diff --name-only "$BEFORE" "${{ github.sha }}" -- 'overview/frontend' | wc -l | tr -d ' ')
+          ARTIFACT_CHANGED=$(git diff --name-only "$BEFORE" "${{ github.sha }}" -- 'public/overview-app' | wc -l | tr -d ' ')
+          echo "前端源码改动文件数: $SRC_CHANGED；产物改动文件数: $ARTIFACT_CHANGED"
+          if [ "$SRC_CHANGED" -gt 0 ] && [ "$ARTIFACT_CHANGED" -eq 0 ]; then
+            echo "::error::overview/frontend 源码有改动，但 public/overview-app 产物没有同步。请在本地执行 npm run publish:overview，把重打的前端产物一并提交后再推送。"
+            exit 1
+          fi
+
       - name: 安装 Go
         if: steps.backend_changed.outputs.changed == 'true'
         uses: actions/setup-go@v5
