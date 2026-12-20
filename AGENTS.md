@@ -65,6 +65,14 @@ utils.js → database.js → sync.js → storage.js → calculator.js → table.
 
 - `index.html` — 主交易日志页面
 - `diary2.html` — 复盘总结（独立页面，加载 `diary2.js`、`diary2.css`）
+- `tutorial.html` — 量化教程 3.0 在线阅读（左侧目录 + 正文，进度存 `DataStore('tutorial_progress')`）
+- `book.html` — 李大霄投资战略（第三版）PDF 阅读器（`js/book.js`、`css/book.css`、`vendor/pdfjs/`）
+  - PDF 在 `public/book/lida-xiao-investment-strategy-3e.pdf`，**已 gitignore**（版权内容 + 53MB，不进公开仓库），
+    部署到新机器时要单独 `scp` 到服务器 `public/book/` 下，否则阅读页会报 PDF 加载失败；
+    目录 `public/book/toc.json` 随仓库提交（来自 PDF 书签，116 条）。
+  - 本页未加载 `sync.js`，登录弹窗、`authFetch`、`handleLogout` 都在 `book.js` 里自实现；
+    进度存 `DataStore('book_progress')`，登录后按 `updatedAt` 较新者为准与云端合并。
+  - 53MB 扫描件必须保留 `disableAutoFetch` / `disableStream` / `rangeChunkSize`，否则 pdf.js 会一口气下完整本。
 - `debug_*.html` — 本地存储调试页面（非生产环境使用）
 
 ### 研报库（集成功能，独立进程）

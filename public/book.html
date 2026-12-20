@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="李大霄投资战略（第三版）PDF 在线阅读：目录跳转、页码跳转，阅读进度自动保存并跨设备同步">
+<title>李大霄投资战略（第三版）- Trade Manager</title>
+<link rel="stylesheet" href="css/main.css?v=26">
+<link rel="stylesheet" href="css/wallpaper.css?v=6">
+<script src="js/wallpaper.js?v=5"></script>
+<link rel="stylesheet" href="css/book.css?v=1">
+</head>
+<body class="book-reader">
+
+<header class="app-header" id="appHeader"></header>
+<div class="book-readbar" aria-hidden="true"><i id="bookReadFill"></i></div>
+
+<div class="book-layout">
+  <aside class="book-sidebar" id="bookSidebar" aria-label="书籍目录">
+    <div class="book-side-head">
+      <div>
+        <strong>李大霄投资战略（第三版）</strong>
+        <small>李大霄 · <span id="bookSideTotal">259</span> 页</small>
+      </div>
+      <button type="button" class="book-icon-btn" id="bookTocClose" aria-label="关闭目录">✕</button>
+    </div>
+
+    <div class="book-progress-card">
+      <div class="book-progress-top"><span>阅读进度</span><strong id="bookPercent">0%</strong></div>
+      <div class="book-progress-track"><i id="bookProgressFill"></i></div>
+      <small id="bookProgressHint">尚未开始阅读</small>
+      <div class="book-jump-row">
+        <input type="number" id="bookSidePageInput" min="1" max="259" inputmode="numeric" placeholder="输入页码" aria-label="跳转到页">
+        <button type="button" id="bookSideJumpBtn">跳转</button>
+      </div>
+    </div>
+
+    <nav class="book-toc" id="bookToc" aria-label="章节目录"></nav>
+
+    <div class="book-side-foot">
+      <button type="button" class="book-btn book-btn-ghost" id="bookRestart">从头开始</button>
+    </div>
+  </aside>
+
+  <main class="book-main">
+    <div class="book-toolbar">
+      <button type="button" class="book-btn book-btn-ghost book-toc-toggle" id="bookTocToggle" aria-label="打开目录">☰ 目录</button>
+      <div class="book-pager">
+        <button type="button" class="book-btn book-btn-ghost" id="bookPrev" title="上一页（←）" aria-label="上一页">‹ 上一页</button>
+        <span class="book-page-indicator">第 <input type="number" id="bookPageInput" min="1" max="259" inputmode="numeric" aria-label="当前页码"> / <span id="bookTotalPages">259</span> 页</span>
+        <button type="button" class="book-btn book-btn-ghost" id="bookNext" title="下一页（→）" aria-label="下一页">下一页 ›</button>
+      </div>
+      <div class="book-zoom">
+        <button type="button" class="book-btn book-btn-ghost" id="bookZoomOut" title="缩小" aria-label="缩小">−</button>
+        <button type="button" class="book-btn book-btn-ghost" id="bookZoomFit" title="适应宽度">适应宽度</button>
+        <button type="button" class="book-btn book-btn-ghost" id="bookZoomIn" title="放大" aria-label="放大">＋</button>
+      </div>
+      <div class="book-toolbar-meta" id="bookNowReading">正在加载书籍…</div>
+      <button type="button" class="book-btn book-btn-ghost" id="bookTopBtn">↑ 顶部</button>
+    </div>
+
+    <div class="book-stage">
+      <div class="book-loading" id="bookLoading"><i></i><span id="bookLoadingText">正在加载 PDF…</span></div>
+      <div class="book-pages" id="bookPages" hidden></div>
+    </div>
+  </main>
+</div>
+
+<div class="book-resume" id="bookResume" hidden>
+  <span id="bookResumeText">已回到上次阅读位置</span>
+  <button type="button" id="bookResumeTop">从头开始</button>
+  <button type="button" class="book-resume-close" id="bookResumeClose" aria-label="关闭提示">✕</button>
+</div>
+
+<!-- 登录弹窗 -->
+<div class="book-modal" id="bookLoginModal" hidden role="dialog" aria-modal="true" aria-labelledby="bookLoginTitle">
+  <button class="book-modal-mask" type="button" data-book-close aria-label="关闭登录弹窗"></button>
+  <div class="book-modal-card">
+    <button class="book-modal-close" type="button" data-book-close aria-label="关闭">×</button>
+    <h2 id="bookLoginTitle">登录 Trade Manager</h2>
+    <p>登录后阅读进度会同步到账号，换设备打开自动回到上次位置。</p>
+    <form id="bookLoginForm">
+      <label for="bookLoginUser">用户名</label>
+      <input id="bookLoginUser" name="username" autocomplete="username" required maxlength="100">
+      <label for="bookLoginPass">密码</label>
+      <input id="bookLoginPass" name="password" type="password" autocomplete="current-password" required>
+      <div class="book-login-error" id="bookLoginError" role="alert"></div>
+      <button class="book-btn book-btn-primary" type="submit" id="bookLoginSubmit">登录</button>
+    </form>
+  </div>
+</div>
+
+<script src="js/utils.js?v=12"></script>
+<script src="js/ui.js?v=4"></script>
+<script src="js/store.js?v=2"></script>
+<script src="js/header.js?v=26"></script>
+<script src="vendor/pdfjs/pdf.min.js?v=3.11.174"></script>
+<script src="js/book.js?v=1"></script>
+<script>
+  renderAppHeader('book');
+</script>
+</body>
+</html>

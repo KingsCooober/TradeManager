@@ -79,3 +79,6 @@ _py.sh
 # A_STOCK_HERMES_RUNTIME_ROOT 指向 hermes-runtime，勿删勿提交）
 hermes-runtime/
 hermes-src/
+
+# 书籍 PDF（版权内容 + 53MB，不进公开仓库；部署时单独上传到服务器）
+public/book/*.pdf
