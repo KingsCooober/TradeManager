@@ -7,6 +7,11 @@
  *
  * PDF 用 pdf.js 按需渲染：只为视口附近的页面建 canvas，滚远了的会释放，
  * 避免 259 页扫描件把内存吃满。目录来自 book/toc.json（PDF 自带书签）。
+ *
+ * 两种阅读模式（共用同一页码与进度）：
+ *   pdf  默认，pdf.js 渲染原页；
+ *   text 文字版，读取 book/content.html 的 259 个 <section data-page=N>，
+ *        与 PDF 页序一一对应，按同样页码跳转/恢复。
  */
 (function () {
   'use strict';
@@ -15,6 +20,8 @@
   var DOC_ID = 'lida-xiao-investment-strategy-3e';
   var PDF_URL = 'book/lida-xiao-investment-strategy-3e.pdf';
   var TOC_URL = 'book/toc.json';
+  var TEXT_URL = 'book/content.html';
+  var VIEW_KEY = 'book_view_mode';
   var SAVE_DELAY = 800;
   var KEEP_BEHIND = 4;
   var KEEP_AHEAD = 6;
@@ -36,6 +43,13 @@
   var pageHeights = [];
   var zoomMode = 'fit';     // 'fit' | 'manual'
   var manualWidth = 760;
+  var viewMode = 'pdf';     // 'pdf' | 'text'
+  var textEls = [];         // 文字版 <section.bp>
+  var textHeights = [];
+  var textLoaded = false;
+  var resizeTimer = null;
+  var tocRendered = false;
+  var zoomBound = false;
 
   function $(id) { return document.getElementById(id); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -206,6 +220,7 @@
 
   // ── 目录 ──
   function renderToc() {
+    if (tocRendered) return;
     var nav = $('bookToc');
     var html = '';
     toc.forEach(function (item, idx) {
@@ -215,6 +230,7 @@
         + '<span class="pg">' + item.page + '</span></a>';
     });
     nav.innerHTML = html;
+    tocRendered = true;
     nav.addEventListener('click', function (event) {
       var link = event.target.closest('a[data-page]');
       if (!link) return;
@@ -277,9 +293,16 @@
     pageHeights = pageEls.map(function (el) {
       return el.getBoundingClientRect().top + sy;
     });
+    textHeights = textEls.map(function (el) {
+      return el.getBoundingClientRect().top + sy;
+    });
   }
 
+  function activeEls() { return viewMode === 'text' ? textEls : pageEls; }
+  function activeHeights() { return viewMode === 'text' ? textHeights : pageHeights; }
+
   function applyPageWidth() {
+    if (viewMode !== 'pdf') return;
     var host = $('bookPages');
     var css = getComputedStyle(host);
     var pad = (parseFloat(css.paddingLeft) || 0) + (parseFloat(css.paddingRight) || 0);
@@ -362,6 +385,7 @@
   }
 
   function unloadFarPages() {
+    if (viewMode !== 'pdf') return;
     var lo = currentPage - KEEP_BEHIND;
     var hi = currentPage + KEEP_AHEAD;
     pageEls.forEach(function (el, i) {
@@ -375,6 +399,7 @@
   }
 
   function renderAround() {
+    if (viewMode !== 'pdf') return;
     unloadFarPages();
     var hi = Math.min(totalPages, currentPage + RENDER_AHEAD);
     for (var n = Math.max(1, currentPage - 1); n <= hi; n++) enqueueRender(n);
@@ -382,27 +407,49 @@
 
   // ── 页码定位 ──
   function pageTop(n) {
-    var el = pageEls[n - 1];
+    var el = activeEls()[n - 1];
     if (!el) return 0;
     return el.getBoundingClientRect().top + (window.scrollY || document.documentElement.scrollTop || 0);
   }
 
   function currentPageFromScroll() {
-    if (!pageEls.length) return 1;
-    var y = (window.scrollY || document.documentElement.scrollTop || 0) + 160;
+    var els = activeEls();
+    if (!els.length) return 1;
+    var heights = activeHeights();
+    // 探测点放在吸顶区（header+toolbar）下方一点：跳页时 scrollToPage 把目标页顶
+    // 对齐到吸顶区下沿，用固定的 +160 在窄屏（吸顶 200+）会把当前页判成上一页。
+    var y = (window.scrollY || document.documentElement.scrollTop || 0) + stickyOffset() + 24;
     var lo = 0;
-    var hi = pageEls.length - 1;
+    var hi = els.length - 1;
     while (lo < hi) {
       var mid = (lo + hi + 1) >> 1;
-      if (pageHeights[mid] <= y) lo = mid;
+      if (heights[mid] <= y) lo = mid;
       else hi = mid - 1;
     }
     return lo + 1;
   }
 
+  // 顶部被 sticky 的 app-header + .book-toolbar 占掉的高度：滚动定位要避开它，
+  // 否则目标页会被盖住半截（窄屏上 header/toolbar 换行后更高）。
+  function syncStickyTop() {
+    var header = document.getElementById('appHeader');
+    var hh = header ? header.getBoundingClientRect().height : 0;
+    if (hh > 0) {
+      document.documentElement.style.setProperty('--book-sticky-top', Math.round(hh) + 'px');
+    }
+  }
+
+  function stickyOffset() {
+    var header = document.getElementById('appHeader');
+    var toolbar = document.querySelector('.book-toolbar');
+    var hh = header ? header.getBoundingClientRect().height : 0;
+    var th = toolbar ? toolbar.getBoundingClientRect().height : 0;
+    return Math.round(hh + th + 8);
+  }
+
   function scrollToPage(n, smooth) {
     n = clamp(Math.round(n) || 1, 1, totalPages || 1);
-    var target = pageTop(n) - 80;
+    var target = pageTop(n) - stickyOffset();
     if (target < 0) target = 0;
     window.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
   }
@@ -571,11 +618,88 @@
   function openSidebar() { $('bookSidebar').classList.add('open'); }
   function closeSidebar() { $('bookSidebar').classList.remove('open'); }
 
-  // ── 启动 ──
-  async function boot() {
-    installHeaderHooks();
-    renderAuthState();
 
+  // ── 文字版（book/content.html：259 个 section，页码与 PDF 一致）──
+  async function loadText() {
+    if (textLoaded) return true;
+    var host = $('bookText');
+    if (!host) return false;
+    try {
+      var res = await fetch(TEXT_URL, { cache: 'no-cache' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      host.innerHTML = await res.text();
+      textEls = Array.prototype.slice.call(host.querySelectorAll('section.bp'));
+      textLoaded = true;
+      return textEls.length > 0;
+    } catch (error) {
+      console.warn('[书] 文字版加载失败', error);
+      host.innerHTML = '<div class="book-loading is-error"><span>文字版加载失败，请检查 book/content.html 是否存在。</span></div>';
+      return false;
+    }
+  }
+
+  function applyViewModeUI() {
+    var isText = viewMode === 'text';
+    var pagesHost = $('bookPages');
+    var textHost = $('bookText');
+    if (pagesHost) pagesHost.hidden = isText;
+    if (textHost) textHost.hidden = !isText;
+    var textBtn = $('bookViewText');
+    var pdfBtn = $('bookViewPdf');
+    if (textBtn) {
+      textBtn.classList.toggle('is-active', isText);
+      textBtn.setAttribute('aria-selected', isText ? 'true' : 'false');
+    }
+    if (pdfBtn) {
+      pdfBtn.classList.toggle('is-active', !isText);
+      pdfBtn.setAttribute('aria-selected', isText ? 'false' : 'true');
+    }
+    var zoom = document.querySelector('.book-zoom');
+    if (zoom) zoom.style.display = isText ? 'none' : '';
+    document.body.classList.toggle('book-mode-text', isText);
+  }
+
+  async function switchView(mode, opts) {
+    if (mode !== 'text' && mode !== 'pdf') return;
+    if (mode === viewMode) return;
+    var keepPage = currentPage;
+    if (mode === 'text') {
+      var ok = await loadText();
+      if (!ok) return;
+    } else {
+      var okPdf = await ensurePdf();
+      if (!okPdf) return;
+    }
+    viewMode = mode;
+    try { localStorage.setItem(VIEW_KEY, mode); } catch (e) {}
+    applyViewModeUI();
+    // 切模式后布局全变：先定页宽再测量，最后才滚动定位，
+    // 否则「先滚到第 N 页、再改页宽」会让同一 scrollY 对应到别的页（实测 255 → 216）。
+    requestAnimationFrame(function () {
+      if (mode === 'pdf') applyPageWidth();
+      measurePages();
+      scrollToPage(keepPage);
+      currentPage = keepPage;
+      renderProgress();
+      renderAround();
+      setTimeout(function () {
+        measurePages();
+        // 图片/字体到位后高度可能微调：仍停在切换时那一页，不改用户的阅读位置
+        if (currentPage === keepPage) scrollToPage(keepPage);
+        renderProgress();
+      }, 350);
+    });
+    if (!opts || !opts.silent) {
+      if (typeof showToast === 'function') {
+        showToast(mode === 'text' ? '已切到文字版（与原书页码一致）' : '已切回 PDF 原页', 'info');
+      }
+    }
+  }
+
+  // ── 启动 ──
+  function bindCommonUI() {
+    syncStickyTop();
+    window.addEventListener('resize', syncStickyTop);
     $('bookTocToggle').addEventListener('click', openSidebar);
     $('bookTocClose').addEventListener('click', closeSidebar);
     $('bookTopBtn').addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
@@ -584,9 +708,6 @@
     $('bookResumeClose').addEventListener('click', hideResume);
     $('bookPrev').addEventListener('click', function () { stepPage(-1); });
     $('bookNext').addEventListener('click', function () { stepPage(1); });
-    $('bookZoomIn').addEventListener('click', function () { zoomBy(1.15); });
-    $('bookZoomOut').addEventListener('click', function () { zoomBy(1 / 1.15); });
-    $('bookZoomFit').addEventListener('click', function () { setZoom('fit'); });
 
     $('bookPageInput').addEventListener('change', function () {
       jumpToPage(this.value);
@@ -625,7 +746,53 @@
       }
     });
 
-    // 目录（PDF 书签）
+    var viewText = $('bookViewText');
+    var viewPdf = $('bookViewPdf');
+    if (viewText) viewText.addEventListener('click', function () { void switchView('text'); });
+    if (viewPdf) viewPdf.addEventListener('click', function () { void switchView('pdf'); });
+
+    window.addEventListener('scroll', function () {
+      if (scrollTicking) return;
+      scrollTicking = true;
+      requestAnimationFrame(function () {
+        scrollTicking = false;
+        handleScroll();
+      });
+    }, { passive: true });
+
+    window.addEventListener('resize', function () {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        measurePages();
+        if (viewMode === 'pdf' && zoomMode === 'fit') {
+          applyPageWidth();
+          clearAllCanvases();
+          renderAround();
+        }
+      }, 200);
+    });
+
+    window.addEventListener('pagehide', function () { void saveProgress(); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') void saveProgress();
+    });
+  }
+
+  async function finishBoot() {
+    measurePages();
+    await loadStore();
+    var saved = await readSaved();
+    if (saved) restore(saved);
+    measurePages();
+    renderProgress();
+    renderAround();
+  }
+
+  async function boot() {
+    installHeaderHooks();
+    renderAuthState();
+
+    // 目录（PDF 书签）：两种模式都用它做目录与标题
     try {
       var tocRes = await fetch(TOC_URL, { cache: 'no-cache' });
       if (tocRes.ok) {
@@ -635,9 +802,53 @@
       }
     } catch (e) { console.warn('[书] 目录加载失败', e); }
 
+    // 默认进文字版（用户要的 HTML 版）；PDF 原页作为对照随时可切
+    var savedView = 'text';
+    try { savedView = localStorage.getItem(VIEW_KEY) || 'text'; } catch (e) {}
+    // URL 参数 ?view=text|pdf 优先（便于分享/对照）；同时记住这次选择，
+    // 否则刷新（URL 不再带参数）会退回上次记住的模式
+    try {
+      var q = new URLSearchParams(window.location.search).get('view');
+      if (q === 'text' || q === 'pdf') {
+        savedView = q;
+        localStorage.setItem(VIEW_KEY, q);
+      }
+    } catch (e) {}
+
+    bindCommonUI();
+
+    if (savedView === 'text') {
+      viewMode = 'text';
+      var okText = await loadText();
+      if (okText) {
+        if (!totalPages) totalPages = textEls.length;
+        $('bookTotalPages').textContent = totalPages;
+        $('bookPageInput').max = totalPages;
+        $('bookSidePageInput').max = totalPages;
+        var loadingEl = $('bookLoading');
+        if (loadingEl) loadingEl.remove();
+        applyViewModeUI();
+        renderToc();
+        await finishBoot();
+        return;
+      }
+      // 文字版加载失败：退回 PDF
+      viewMode = 'pdf';
+    }
+
+    viewMode = 'pdf';
+    applyViewModeUI();
+
+    if (!(await ensurePdf())) return;
+    await finishBoot();
+  }
+
+  // 按需加载 pdf.js 文档并建好页面占位（PDF 模式才需要）
+  async function ensurePdf() {
+    if (pdfDoc) return true;
     if (!window.pdfjsLib) {
       showLoadError('PDF 引擎加载失败，请刷新页面重试。');
-      return;
+      return false;
     }
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdfjs/pdf.worker.min.js?v=3.11.174';
 
@@ -661,7 +872,7 @@
       pdfDoc = await task.promise;
     } catch (error) {
       showLoadError('PDF 加载失败：' + (error && error.message ? error.message : '未知错误') + '，请刷新重试。');
-      return;
+      return false;
     }
 
     if (!totalPages) totalPages = pdfDoc.numPages;
@@ -669,43 +880,19 @@
     $('bookPageInput').max = totalPages;
     $('bookSidePageInput').max = totalPages;
 
-    buildPlaceholders();
-    $('bookLoading').remove();
+    if (!pageEls.length) buildPlaceholders();
+    var loadingEl = $('bookLoading');
+    if (loadingEl) loadingEl.remove();
     $('bookPages').hidden = false;
     applyPageWidth();
-    renderToc();
-
-    await loadStore();
-    var saved = await readSaved();
-    if (saved) restore(saved);
-    renderProgress();
-    renderAround();
-
-    window.addEventListener('scroll', function () {
-      if (scrollTicking) return;
-      scrollTicking = true;
-      requestAnimationFrame(function () {
-        scrollTicking = false;
-        handleScroll();
-      });
-    }, { passive: true });
-
-    var resizeTimer = null;
-    window.addEventListener('resize', function () {
-      if (resizeTimer) clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(function () {
-        if (zoomMode === 'fit') {
-          applyPageWidth();
-          clearAllCanvases();
-          renderAround();
-        }
-      }, 200);
-    });
-
-    window.addEventListener('pagehide', function () { void saveProgress(); });
-    document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'hidden') void saveProgress();
-    });
+    if (!tocRendered) renderToc();
+    if (!zoomBound) {
+      zoomBound = true;
+      $('bookZoomIn').addEventListener('click', function () { zoomBy(1.15); });
+      $('bookZoomOut').addEventListener('click', function () { zoomBy(1 / 1.15); });
+      $('bookZoomFit').addEventListener('click', function () { setZoom('fit'); });
+    }
+    return true;
   }
 
   function showLoadError(message) {

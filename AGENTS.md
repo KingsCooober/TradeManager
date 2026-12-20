@@ -66,13 +66,25 @@ utils.js → database.js → sync.js → storage.js → calculator.js → table.
 - `index.html` — 主交易日志页面
 - `diary2.html` — 复盘总结（独立页面，加载 `diary2.js`、`diary2.css`）
 - `tutorial.html` — 量化教程 3.0 在线阅读（左侧目录 + 正文，进度存 `DataStore('tutorial_progress')`）
-- `book.html` — 李大霄投资战略（第三版）PDF 阅读器（`js/book.js`、`css/book.css`、`vendor/pdfjs/`）
+- `book.html` — 李大霄投资战略（第三版）阅读器（`js/book.js`、`css/book.css`、`vendor/pdfjs/`），
+  **默认进文字版**，工具栏可切到「PDF 原页」对照（`?view=text|pdf` 可强制，模式记在 `localStorage.book_view_mode`）
   - PDF 在 `public/book/lida-xiao-investment-strategy-3e.pdf`，**已 gitignore**（版权内容 + 53MB，不进公开仓库），
     部署到新机器时要单独 `scp` 到服务器 `public/book/` 下，否则阅读页会报 PDF 加载失败；
     目录 `public/book/toc.json` 随仓库提交（来自 PDF 书签，116 条）。
-  - 本页未加载 `sync.js`，登录弹窗、`authFetch`、`handleLogout` 都在 `book.js` 里自实现；
-    进度存 `DataStore('book_progress')`，登录后按 `updatedAt` 较新者为准与云端合并。
-  - 53MB 扫描件必须保留 `disableAutoFetch` / `disableStream` / `rangeChunkSize`，否则 pdf.js 会一口气下完整本。
+  - 文字版 `public/book/content.html` + `public/book/pages/*.jpg` 同样**已 gitignore**（OCR 自同一本版权书），
+    由 `scripts/build-book-html.py` 从 `.ocrtmp/paddle/*.json`（PaddleOCR 逐页结果）与 `.ocrtmp/pages/*.png` 生成；
+    这两处中间产物也在 gitignore 里，换机器要重新 OCR 或连 `.ocrtmp/` 一起拷。
+  - 文字版每页一个 `<section class="bp" id="bp-N" data-page="N">`，**N 就是 PDF 页序（1..259）**，
+    与 `toc.json` 的 `page` 同一口径；所以两种模式共用同一份进度 `DataStore('book_progress')`
+    （`{id, page, maxPage, percent, updatedAt}`，按 `updatedAt` 较新者为准与云端合并）。
+  - 整页保留为图片的只有：封面/扉页/版权（1-3）、书内目录（18-22）、篇章隔页（23/55/71/93/115）、
+    图表页（128）、封底（258/259）；33 与 123 只裁出表格/图表区域，正文仍是文字。
+    8 个扫描白页（24/54/56/72/92/94/114/116）渲染成「（本页为空白页）」占位，页码不跳号。
+  - 本页未加载 `sync.js`，登录弹窗、`authFetch`、`handleLogout` 都在 `book.js` 里自实现。
+  - 53MB 扫描件必须保留 `disableAutoFetch` / `disableStream` / `rangeChunkSize`，否则 pdf.js 会一口气下完整本；
+    PDF 文档只在切到 PDF 模式时才 `getDocument`（`ensurePdf()`），默认文字版不加载 pdf.js 文档。
+  - 吸顶高度是量出来的（`syncStickyTop()` 写 `--book-sticky-top`，`stickyOffset()` 供滚动定位用），
+    窄屏 header/toolbar 换行后更高，写死像素会让标题被工具栏盖住、页码判成上一页。
 - `debug_*.html` — 本地存储调试页面（非生产环境使用）
 
 ### 研报库（集成功能，独立进程）

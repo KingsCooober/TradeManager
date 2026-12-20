@@ -82,3 +82,11 @@ hermes-src/
 
 # 书籍 PDF（版权内容 + 53MB，不进公开仓库；部署时单独上传到服务器）
 public/book/*.pdf
+
+# 书籍文字版（OCR 自同一本版权书，同样不进公开仓库；与 PDF 一起单独上传）
+# 重新生成：python scripts/build-book-html.py（需要 .ocrtmp/paddle 与 .ocrtmp/pages 的 OCR 中间产物）
+public/book/content.html
+public/book/pages/
+
+# OCR 中间产物（PaddleOCR 逐页 JSON、页面 PNG、临时脚本，约 570MB）
+.ocrtmp/

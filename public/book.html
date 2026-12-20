@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="李大霄投资战略（第三版）PDF 在线阅读：目录跳转、页码跳转，阅读进度自动保存并跨设备同步">
+<meta name="description" content="李大霄投资战略（第三版）PDF 与文字版在线阅读：目录跳转、页码跳转（与原书页码一致），阅读进度自动保存并跨设备同步">
 <title>李大霄投资战略（第三版）- Trade Manager</title>
 <link rel="stylesheet" href="css/main.css?v=26">
 <link rel="stylesheet" href="css/wallpaper.css?v=6">
 <script src="js/wallpaper.js?v=5"></script>
-<link rel="stylesheet" href="css/book.css?v=1">
+<link rel="stylesheet" href="css/book.css?v=2">
 </head>
 <body class="book-reader">
 
@@ -45,6 +45,10 @@
   <main class="book-main">
     <div class="book-toolbar">
       <button type="button" class="book-btn book-btn-ghost book-toc-toggle" id="bookTocToggle" aria-label="打开目录">☰ 目录</button>
+      <div class="book-view-switch" role="tablist" aria-label="阅读模式">
+        <button type="button" class="book-btn book-btn-ghost" id="bookViewText" role="tab" aria-selected="false">📖 文字版</button>
+        <button type="button" class="book-btn book-btn-ghost" id="bookViewPdf" role="tab" aria-selected="true">🖼 PDF 原页</button>
+      </div>
       <div class="book-pager">
         <button type="button" class="book-btn book-btn-ghost" id="bookPrev" title="上一页（←）" aria-label="上一页">‹ 上一页</button>
         <span class="book-page-indicator">第 <input type="number" id="bookPageInput" min="1" max="259" inputmode="numeric" aria-label="当前页码"> / <span id="bookTotalPages">259</span> 页</span>
@@ -62,6 +66,7 @@
     <div class="book-stage">
       <div class="book-loading" id="bookLoading"><i></i><span id="bookLoadingText">正在加载 PDF…</span></div>
       <div class="book-pages" id="bookPages" hidden></div>
+      <div class="book-text" id="bookText" hidden></div>
     </div>
   </main>
 </div>
@@ -95,7 +100,7 @@
 <script src="js/store.js?v=2"></script>
 <script src="js/header.js?v=26"></script>
 <script src="vendor/pdfjs/pdf.min.js?v=3.11.174"></script>
-<script src="js/book.js?v=1"></script>
+<script src="js/book.js?v=2"></script>
 <script>
   renderAppHeader('book');
 </script>

@@ -55,4 +55,56 @@ describe('book 阅读器', () => {
       assert.ok(toc.toc[i].page >= toc.toc[i - 1].page, '目录页码必须升序');
     }
   });
+
+  test('文字版 content.html 有 259 个与 PDF 页序一致的 section', () => {
+    const html = read('book/content.html');
+    const pages = [...html.matchAll(/<section class="bp" id="bp-(\d+)" data-page="(\d+)"/g)]
+      .map((m) => ({ id: Number(m[1]), page: Number(m[2]) }));
+    assert.equal(pages.length, 259, '应正好 259 页');
+    for (let i = 0; i < pages.length; i++) {
+      assert.equal(pages[i].page, i + 1, `第 ${i + 1} 页页码必须与 PDF 页序一致`);
+      assert.equal(pages[i].id, i + 1);
+    }
+    // 目录里出现过的页，正文必须有对应锚点
+    const toc = JSON.parse(read('book/toc.json'));
+    const set = new Set(pages.map((p) => p.page));
+    for (const item of toc.toc) {
+      assert.ok(set.has(item.page), `目录「${item.title}」指向的第 ${item.page} 页在 content.html 中缺失`);
+    }
+    // 引用的页面图片必须真实存在
+    const imgs = [...html.matchAll(/src="book\/pages\/([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(imgs.length > 0, '文字版应保留少量图片页（封面/目录/图表）');
+    for (const name of imgs) {
+      assert.ok(fs.existsSync(path.join(root, 'book', 'pages', name)), `缺少文字版图片 book/pages/${name}`);
+    }
+  });
+
+  test('book.html 有文字版 / PDF 双模式切换入口', () => {
+    const html = read('book.html');
+    assert.match(html, /id="bookViewText"/);
+    assert.match(html, /id="bookViewPdf"/);
+    assert.match(html, /id="bookText"/);
+    const js = read('js/book.js');
+    // 文字版加载器与切换函数
+    assert.match(js, /var TEXT_URL = 'book\/content\.html'/);
+    assert.match(js, /async function switchView\(/);
+    // 切换模式不能丢页码：先定页宽再测量再滚动
+    assert.match(js, /if \(mode === 'pdf'\) applyPageWidth\(\);\s*\n\s*measurePages\(\);/);
+  });
+
+  test('文字版正文结构与章节标题来自 TOC（OCR 常丢引号）', () => {
+    const html = read('book/content.html');
+    const chapters = [...html.matchAll(/<h2 class="bp-chapter">([^<]+)<\/h2>/g)].map((m) => m[1]);
+    assert.ok(chapters.length > 80, `章节标题过少：${chapters.length}`);
+    // 目录里的 level-2 标题必须都能在正文里找到（引号/空格差异用包含判断）
+    const toc = JSON.parse(read('book/toc.json'));
+    const strip = (s) => s.replace(/[\s“”"'‘’（）()\-—－一/·:：、，。？?！!]/g, '');
+    const body = strip(chapters.join('|'));
+    let missing = 0;
+    for (const item of toc.toc.filter((t) => t.level === 2)) {
+      const key = strip(item.title).slice(0, 8);
+      if (key && !body.includes(key)) missing += 1;
+    }
+    assert.ok(missing <= 3, `有 ${missing} 个目录章节标题在正文里找不到`);
+  });
 });

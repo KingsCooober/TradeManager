@@ -242,7 +242,8 @@ body.book-reader {
 }
 .book-toolbar {
 	position: sticky;
-	top: 64px;
+	/* 由 book.js 按 app-header 实际高度写入，避免窄屏 header 换行后工具栏被盖住 */
+	top: var(--book-sticky-top, 64px);
 	z-index: 30;
 	display: flex;
 	align-items: center;
@@ -587,7 +588,7 @@ html[data-wallpaper-glass="on"] .book-pages {
 		display: inline-flex;
 	}
 	.book-toolbar {
-		top: 58px;
+		top: var(--book-sticky-top, 58px);
 	}
 	.book-toolbar-meta {
 		order: 9;
@@ -620,5 +621,165 @@ html[data-wallpaper-glass="on"] .book-pages {
 		bottom: 14px;
 		transform: none;
 		font-size: 12px;
+	}
+}
+
+/* ── 文字版（book/content.html）── */
+.book-view-switch {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.book-view-switch .book-btn.is-active {
+	border-color: var(--accent-blue, #2476d2);
+	background: color-mix(in srgb, var(--accent-blue, #2476d2) 12%, transparent);
+	color: var(--accent-blue, #2476d2);
+}
+.book-text {
+	max-width: var(--book-max);
+	margin: 0 auto;
+	padding: 26px 30px 64px;
+	background: var(--bg-card, #fff);
+	border: 1px solid var(--border-card, rgba(0, 0, 0, 0.06));
+	border-radius: 14px;
+	box-shadow: var(--shadow-sm, 0 8px 26px rgba(31, 49, 70, 0.04));
+	font-family: "Noto Serif SC", "Songti SC", "Source Han Serif SC", Georgia, serif;
+	font-size: 17px;
+	line-height: 1.95;
+	color: var(--text-primary, #172033);
+}
+.book-text[hidden] {
+	display: none;
+}
+.book-text .bp {
+	position: relative;
+	padding: 26px 0 40px;
+	border-bottom: 1px dashed var(--border-divider, rgba(0, 0, 0, 0.08));
+	scroll-margin-top: 120px;
+}
+.book-text .bp:last-child {
+	border-bottom: 0;
+}
+.book-text .bp-run {
+	margin: 0 0 18px;
+	text-align: center;
+	font-family: inherit;
+	font-size: 12.5px;
+	letter-spacing: 0.08em;
+	color: var(--text-tertiary, #8b97a5);
+}
+.book-text .bp-chapter {
+	margin: 6px 0 22px;
+	font-size: 26px;
+	line-height: 1.35;
+	font-weight: 700;
+	text-align: left;
+	letter-spacing: 0.02em;
+	color: var(--text-primary, #172033);
+}
+.book-text .bp-sub {
+	margin: 26px 0 14px;
+	font-size: 19px;
+	line-height: 1.5;
+	font-weight: 700;
+	text-align: center;
+	color: var(--text-primary, #172033);
+}
+.book-text .bp-sub-lead {
+	margin-top: 0;
+	text-align: left;
+	font-size: 17px;
+	font-weight: 600;
+	color: var(--text-secondary, #56657a);
+}
+.book-text p {
+	margin: 0 0 14px;
+	text-indent: 2em;
+	text-align: justify;
+	word-break: break-word;
+}
+.book-text p.bp-sign {
+	text-indent: 0;
+	text-align: right;
+	font-size: 15.5px;
+	color: var(--text-secondary, #56657a);
+}
+.book-text .bp-figure {
+	margin: 18px auto;
+	text-align: center;
+}
+.book-text .bp-figure img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	margin: 0 auto;
+	border-radius: 4px;
+	box-shadow: 0 2px 12px rgba(15, 23, 42, 0.10);
+	background: #fff;
+}
+.book-text .bp-figure.bp-table img {
+	box-shadow: none;
+	border: 1px solid var(--border-card, rgba(0, 0, 0, 0.08));
+}
+.book-text .bp-blank {
+	padding: 48px 0;
+	text-align: center;
+	color: var(--text-tertiary, #8b97a5);
+	font-size: 13px;
+	letter-spacing: 0.1em;
+}
+.book-text .bp-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-top: 22px;
+	padding-top: 10px;
+	border-top: 1px solid var(--border-divider, rgba(0, 0, 0, 0.06));
+	font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+	font-size: 11.5px;
+	color: var(--text-tertiary, #8b97a5);
+	letter-spacing: 0.04em;
+}
+.book-text .bp-foot .bp-pdf::before {
+	content: "PDF 第 ";
+}
+.book-text .bp-foot .bp-pdf::after {
+	content: " 页";
+}
+.book-text .bp-foot .bp-printed {
+	font-variant-numeric: tabular-nums;
+}
+html[data-wallpaper-glass="on"] .book-text {
+	backdrop-filter: var(--aw-glass-filter, blur(16px) saturate(140%));
+	-webkit-backdrop-filter: var(--aw-glass-filter, blur(16px) saturate(140%));
+}
+@media (max-width: 1080px) {
+	.book-text {
+		padding: 18px 18px 48px;
+		font-size: 16px;
+	}
+	.book-text .bp-chapter {
+		font-size: 22px;
+	}
+	.book-text .bp-sub {
+		font-size: 17.5px;
+	}
+}
+@media (max-width: 560px) {
+	.book-text {
+		padding: 14px 12px 40px;
+		font-size: 15.5px;
+		line-height: 1.85;
+	}
+	.book-text .bp-chapter {
+		font-size: 20px;
+	}
+	.book-text .bp-sub {
+		font-size: 16.5px;
+	}
+	.book-view-switch .book-btn {
+		padding: 0 8px;
+		font-size: 11px;
 	}
 }
