@@ -23,6 +23,8 @@
 .national-team-holders-table { display: grid; gap: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--theme-surface, #ffffff); overflow: hidden; }
 .national-team-holders-row { display: grid; grid-template-columns: minmax(180px, 1.6fr) minmax(96px, 1fr) minmax(86px, .9fr) minmax(84px, .8fr) minmax(96px, 1fr) minmax(120px, 1.2fr); align-items: center; gap: 8px; width: 100%; padding: 9px 14px; border: 0; border-top: 1px solid var(--line-soft); background: transparent; color: var(--theme-muted, #68798d); font: inherit; font-size: var(--fs-body); text-align: right; cursor: pointer; }
 .national-team-holders-row.head { position: sticky; top: 0; z-index: 1; border-top: 0; background: var(--theme-surface-soft, #f7f9fc); color: var(--theme-muted, #8390a0); font-size: var(--fs-desc); cursor: default; }
+/* 列头里的数据截止日小字：只标在数值类列上，避免整行都堆字。 */
+.national-team-holders-row.head small { display: block; margin-top: 1px; color: var(--theme-subtle, #9aa6b3); font-family: var(--font-num); font-size: var(--fs-caption); font-weight: 400; letter-spacing: 0; }
 .national-team-holders-row:not(.head):hover { background: var(--theme-surface-soft, #f7f9fc); }
 .national-team-holders-row > :not(:first-child) { font-family: var(--font-num); }
 .national-team-holders-row .name { display: grid; gap: 2px; min-width: 0; text-align: left; }

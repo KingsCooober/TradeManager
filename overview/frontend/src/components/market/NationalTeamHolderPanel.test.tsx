@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ETFHolderDashboard, SourceMeta } from '../../lib/backend';
 import { NationalTeamHolderContent } from './NationalTeamHolderPanel';
 
-const meta: SourceMeta = { source: 'fund-annual-report:top10-holder', fetched_at: '2026-12-21T00:00:00Z', latency_ms: 0, stale: false, trade_date: '2025-12-31' };
+const meta: SourceMeta = { source: 'fund-annual-report:top10-holder', fetched_at: '2026-12-21T00:00:00Z', latency_ms: 0, stale: false, trade_date: '2025-12-31', next_refresh_at: '2027-03-31T23:59:59+08:00' };
 
 function dashboard(): ETFHolderDashboard {
 	return {
@@ -59,6 +59,32 @@ describe('NationalTeamHolderPanel content', () => {
 		expect(markup).toContain('只披露前十大持有人');
 		expect(markup).toContain('每年 3–4 月披露');
 		expect(markup).toContain('不是买入成本');
+	});
+
+	it('shows the data cutoff date on the national-team holding columns', () => {
+		const markup = renderToStaticMarkup(<NationalTeamHolderContent dashboard={dashboard()} now={Date.parse('2026-12-21T12:00:00+08:00')} />);
+		// 列头带截止日（份额列与市值列各一行小字），报告期卡与合计也带
+		expect(markup).toContain('汇金系份额<small>截止 2025-12-31</small>');
+		expect(markup).toContain('汇金系市值<small>截止 2025-12-31</small>');
+		expect(markup).toContain('数据截止日');
+		expect(markup).toContain('数据截止 2025-12-31');
+		expect(markup).not.toContain('年报快照已过期');
+	});
+
+	it('warns when the snapshot is past its refresh deadline', () => {
+		const markup = renderToStaticMarkup(
+			<NationalTeamHolderContent dashboard={dashboard()} now={Date.parse('2027-04-02T12:00:00+08:00')} />,
+		);
+		expect(markup).toContain('年报快照已过期');
+		expect(markup).toContain('2027-03-31');
+		expect(markup).toContain('market-source-notice stale');
+	});
+
+	it('warns when the backend marks the snapshot stale', () => {
+		const staleDashboard = { ...dashboard(), meta: { ...meta, stale: true } };
+		const markup = renderToStaticMarkup(<NationalTeamHolderContent dashboard={staleDashboard} now={Date.parse('2026-12-21T12:00:00+08:00')} />);
+		expect(markup).toContain('缓存快照');
+		expect(markup).toContain('market-source-notice stale');
 	});
 
 	it('expands only when a row is toggled (static render stays collapsed)', () => {

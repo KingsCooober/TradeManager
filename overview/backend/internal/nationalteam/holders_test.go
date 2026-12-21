@@ -3,6 +3,7 @@ package nationalteam
 import (
 	"math"
 	"testing"
+	"time"
 )
 
 func TestHoldersSeedCoversWholePoolWithAnnualDisclosures(t *testing.T) {
@@ -252,5 +253,44 @@ func TestHoldersSeedMarksFeederFundRowOutsideTop10(t *testing.T) {
 	}
 	if feederCount != len(snapshot.Items) {
 		t.Fatalf("feeder rows total = %d, want one per ETF (%d)", feederCount, len(snapshot.Items))
+	}
+}
+
+// 快照过期时点：停在 Y 年度报告 → 最迟 Y+2 年 3 月 31 日（年度结束 90 日内披露下一期年报）。
+func TestHoldersDashboardSetsExpiryFromReportPeriod(t *testing.T) {
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, China)
+	dashboard, meta, err := HoldersDashboard(now)
+	if err != nil {
+		t.Fatalf("HoldersDashboard: %v", err)
+	}
+	if dashboard.ReportPeriod != "2025-12-31" {
+		t.Fatalf("report period = %q", dashboard.ReportPeriod)
+	}
+	if meta.NextRefreshAt == nil {
+		t.Fatal("next_refresh_at must be set so the UI can warn about an expired snapshot")
+	}
+	want := "2027-03-31T23:59:59+08:00"
+	if got := meta.NextRefreshAt.In(China).Format("2006-01-02T15:04:05-07:00"); got != want {
+		t.Fatalf("next_refresh_at = %s, want %s", got, want)
+	}
+	if meta.TradeDate != dashboard.ReportPeriod {
+		t.Fatalf("trade_date = %q, want report period %q", meta.TradeDate, dashboard.ReportPeriod)
+	}
+	// 报告期本身还没到过期时点：现在的快照就是有效的。
+	if now.After(*meta.NextRefreshAt) {
+		t.Fatalf("snapshot should not be expired at %s", now)
+	}
+}
+
+func TestHolderNextRefreshAtFallsBackToNilForInvalidPeriod(t *testing.T) {
+	if got := holderNextRefreshAt(""); got != nil {
+		t.Fatalf("holderNextRefreshAt(\"\") = %v, want nil", got)
+	}
+	if got := holderNextRefreshAt("not-a-date"); got != nil {
+		t.Fatalf("holderNextRefreshAt(bad) = %v, want nil", got)
+	}
+	// 2024 年度报告 → 2026-03-31
+	if got := holderNextRefreshAt("2024-12-31"); got == nil || got.Format("2006-01-02") != "2026-03-31" {
+		t.Fatalf("holderNextRefreshAt(2024) = %v", got)
 	}
 }

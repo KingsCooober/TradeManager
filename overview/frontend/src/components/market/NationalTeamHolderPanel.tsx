@@ -7,6 +7,8 @@ import {
 	HOLDER_KIND_LABELS,
 	HOLDER_NOTE,
 	holderAmount,
+	holderCutoffLabel,
+	holderExpiryNotice,
 	holderPercent,
 	holderShares,
 	holderSummary,
@@ -20,15 +22,22 @@ type Props = { config: BackendConfig | null; refreshKey: number };
 // 年报口径（每年 3–4 月披露），与逐日净申购的请求周期无关：进页面或点刷新才拉一次。
 export function NationalTeamHolderPanel({ config, refreshKey }: Props) {
 	const [dashboard, setDashboard] = useState<ETFHolderDashboard | null>(null);
+	const [meta, setMeta] = useState<SourceMeta | null>(null);
 	const [error, setError] = useState('');
 	const [busy, setBusy] = useState(false);
+	// 过期提示按当前时间判断：页面长时间开着也要在跨过截止日后亮起来，所以每分钟走一格。
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+		return () => window.clearInterval(timer);
+	}, []);
 
 	useEffect(() => {
 		if (!config) { setError('后端尚未连接'); return; }
 		let disposed = false;
 		setBusy(true);
 		requestJSON<{ data: ETFHolderDashboard; meta: SourceMeta }>(config, '/api/v1/market/national-team-etfs/holders')
-			.then((payload) => { if (!disposed) { setDashboard(payload.data); setError(''); } })
+			.then((payload) => { if (!disposed) { setDashboard(payload.data); setMeta(payload.meta || null); setError(''); } })
 			.catch((reason: unknown) => { if (!disposed) setError(reason instanceof Error ? reason.message : '年报持有人数据加载失败'); })
 			.finally(() => { if (!disposed) setBusy(false); });
 		return () => { disposed = true; };
@@ -41,50 +50,55 @@ export function NationalTeamHolderPanel({ config, refreshKey }: Props) {
 				: <div className="market-chart-loading">年报持有人数据加载中…</div>}
 		</section>;
 	}
-	return <NationalTeamHolderContent dashboard={dashboard} busy={busy} error={error} />;
+	return <NationalTeamHolderContent dashboard={dashboard} meta={meta || dashboard.meta} busy={busy} error={error} now={now} />;
 }
 
 /** 纯展示组件：导出给单测直接喂快照，避免依赖网络。 */
-export function NationalTeamHolderContent({ dashboard, busy = false, error = '' }: {
-	dashboard: ETFHolderDashboard; busy?: boolean; error?: string;
+export function NationalTeamHolderContent({ dashboard, meta, busy = false, error = '', now }: {
+	dashboard: ETFHolderDashboard; meta?: SourceMeta | null; busy?: boolean; error?: string; now?: number;
 }) {
 	const [expanded, setExpanded] = useState('');
 	const sorted = useMemo(() => sortByHuijinAmount(dashboard.items), [dashboard]);
 	const summary = holderSummary(dashboard);
+	const sourceMeta = meta ?? dashboard.meta;
+	const expiryNotice = holderExpiryNotice(sourceMeta, dashboard.report_period, now);
+	const cutoff = holderCutoffLabel(dashboard.report_period);
 	return <section className="national-team-holders" aria-label="国家队 ETF 年报持有人">
 		<header className="national-team-holders-head">
 			<div>
 				<span>ANNUAL REPORT · TOP 10 HOLDERS</span>
 				<h3>年报前十大持有人里的国家队（汇金系）</h3>
 				<small>
-					数据来自 {dashboard.source_name || '基金年度报告'} · 报告期末 {dashboard.report_period} · {summary.present}/{summary.pool} 只 ETF 的前十大中出现汇金系
+					数据来自 {dashboard.source_name || '基金年度报告'} · 数据截止 {dashboard.report_period} · {summary.present}/{summary.pool} 只 ETF 的前十大中出现汇金系
 				</small>
 			</div>
 			<div className="national-team-holders-total">
 				<strong>{holderAmount(summary.amount)}</strong>
-				<em>{holderShares(summary.shares)} · 报告期末市值口径</em>
+				<em>{holderShares(summary.shares)} · {cutoff} 市值口径</em>
 			</div>
 		</header>
 
+		{expiryNotice && <div className="market-source-notice stale" role="status">{expiryNotice}</div>}
+
 		<div className="national-team-holders-metrics">
-			<Metric icon={<Wallet size={16} />} label="汇金系合计市值（22 只前十大）" value={holderAmount(summary.amount)} detail={`${holderShares(summary.shares)}`} />
+			<Metric icon={<Wallet size={16} />} label="汇金系合计市值（22 只前十大）" value={holderAmount(summary.amount)} detail={`${holderShares(summary.shares)} · ${cutoff}`} />
 			<Metric icon={<Users size={16} />} label="上榜只数" value={`${summary.present} / ${summary.pool}`} detail={summary.missing ? `${summary.missing} 只前十大里未出现汇金系（不等于未持有）` : '全池前十大都出现汇金系'} />
-			<Metric icon={<Landmark size={16} />} label="报告期" value={dashboard.report_period} detail={`快照生成 ${dashboard.generated_at?.slice(0, 10) || '--'}`} />
+			<Metric icon={<Landmark size={16} />} label="数据截止日" value={dashboard.report_period} detail={`快照生成 ${dashboard.generated_at?.slice(0, 10) || '--'}`} />
 			<Metric icon={<Percent size={16} />} label="口径" value="前十大持有人" detail="年报只披露前十名；未上榜不等于 0" />
 		</div>
 
 		<div className="national-team-table-toolbar">
-			<span>{error ? `刷新失败：${error}` : `${summary.pool} 只 ETF · 点行展开前十大持有人`}</span>
+			<span>{error ? `刷新失败：${error}` : `${summary.pool} 只 ETF · ${cutoff} · 点行展开前十大持有人`}</span>
 			{busy && <span>同步中…</span>}
 		</div>
 
 		<div className="national-team-holders-table" role="table" aria-label="国家队 ETF 年报汇金持仓">
 			<div className="national-team-holders-row head" role="row">
 				<span role="columnheader">ETF / 跟踪指数</span>
-				<span role="columnheader">汇金系份额</span>
+				<span role="columnheader">汇金系份额<small>{cutoff}</small></span>
 				<span role="columnheader">占上市总份额</span>
 				<span role="columnheader">报告期末净值</span>
-				<span role="columnheader">汇金系市值（估算）</span>
+				<span role="columnheader">汇金系市值<small>{cutoff}</small></span>
 				<span role="columnheader">持有主体</span>
 			</div>
 			{sorted.map((item) => <HolderRow key={item.code} item={item} expanded={expanded === item.code} onToggle={() => setExpanded(expanded === item.code ? '' : item.code)} />)}

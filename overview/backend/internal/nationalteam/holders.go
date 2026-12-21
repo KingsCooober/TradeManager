@@ -139,10 +139,23 @@ func HoldersDashboard(now time.Time) (foundation.ETFHolderDashboard, foundation.
 			"nav", "total_shares", "top10", "huijin_shares", "huijin_plan_shares",
 			"huijin_amount", "huijin_percent",
 		},
-		FetchedAt: now,
-		TradeDate: snapshot.ReportPeriod,
+		FetchedAt:     now,
+		TradeDate:     snapshot.ReportPeriod,
+		NextRefreshAt: holderNextRefreshAt(snapshot.ReportPeriod),
 	}
 	return dashboard, meta, nil
+}
+
+// holderNextRefreshAt 是快照过期时点：报告期为 Y 年时，下一期（Y+1 年度）年报
+// 须在年度结束 90 日内披露，即 Y+2 年 3 月 31 日（Asia/Shanghai 当天结束）。
+// 过了这个时点快照还没更新，前端会据此提示「快照已过期」。
+func holderNextRefreshAt(reportPeriod string) *time.Time {
+	parsed, err := time.ParseInLocation("2006-01-02", reportPeriod, China)
+	if err != nil {
+		return nil
+	}
+	deadline := time.Date(parsed.Year()+2, time.March, 31, 23, 59, 59, 0, China)
+	return &deadline
 }
 
 func enrichHolderReport(report *HolderReport) {

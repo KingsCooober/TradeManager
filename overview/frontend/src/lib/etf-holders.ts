@@ -1,6 +1,6 @@
 // 国家队 ETF 年报持有人（前十名持有人里出现的汇金系）的纯计算：
 // 份额/金额格式化、占比显示、"未进前十"的口径提示。
-import type { ETFHolderDashboard, ETFHolderItem, ETFHolderRow } from './backend';
+import type { ETFHolderDashboard, ETFHolderItem, ETFHolderRow, SourceMeta } from './backend';
 
 export const HOLDER_KIND_LABELS: Record<string, string> = {
 	huijin: '汇金公司',
@@ -63,3 +63,47 @@ export function holderSummary(dashboard: ETFHolderDashboard | null | undefined) 
 export const HOLDER_NOTE = '年报前十名持有人只披露前十大持有人，因此这是"至少持有这么多"的口径；未上榜不等于没有持仓，只是没进前十。金额 = 年末份额 × 年末份额净值，是时点市值，不是买入成本。';
 export const HOLDER_CAVEAT_TOP10 = '仅前十大可披露：掉出前十就看不到，未上榜不当作 0。';
 export const HOLDER_CAVEAT_STALE = '年报口径，每年 3–4 月披露，数据停在报告期末，不是最新持仓。';
+
+/** 列头里标注的数据截止日（报告期末）。 */
+export function holderCutoffLabel(reportPeriod: string | null | undefined): string {
+	return reportPeriod ? `截止 ${reportPeriod}` : '截止日未知';
+}
+
+/**
+ * 快照应当被更新的最后时点。
+ * 年报须在年度结束 90 日内披露 → 停在 Y 年度报告的快照，最迟 Y+2 年 3 月 31 日就该换成下一年的报告。
+ * 后端给了 next_refresh_at 就用它，否则按上面的规则兜底算。
+ */
+export function holderExpiryAt(meta: Pick<SourceMeta, 'next_refresh_at'> | null | undefined, reportPeriod: string | null | undefined): string {
+	const explicit = meta?.next_refresh_at;
+	if (explicit && Number.isFinite(Date.parse(explicit))) return explicit;
+	const year = Number((reportPeriod || '').slice(0, 4));
+	if (!Number.isFinite(year) || year < 1990) return '';
+	return `${year + 2}-03-31T23:59:59+08:00`;
+}
+
+/** 快照是否已过期（超过应更新时点还没换新报告）。 */
+export function holderSnapshotExpired(
+	meta: Pick<SourceMeta, 'next_refresh_at'> | null | undefined,
+	reportPeriod: string | null | undefined,
+	now: number = Date.now(),
+): boolean {
+	const expiry = holderExpiryAt(meta, reportPeriod);
+	if (!expiry) return false;
+	return now > Date.parse(expiry);
+}
+
+/** 快照过期（或后端标记 stale）时的提示文案；正常时返回空串。 */
+export function holderExpiryNotice(
+	meta: Pick<SourceMeta, 'next_refresh_at' | 'stale'> | null | undefined,
+	reportPeriod: string | null | undefined,
+	now: number = Date.now(),
+): string {
+	const expired = holderSnapshotExpired(meta, reportPeriod, now);
+	if (!expired && !meta?.stale) return '';
+	const expiry = holderExpiryAt(meta, reportPeriod);
+	const due = expiry ? expiry.slice(0, 10) : '';
+	return expired
+		? `年报快照已过期：应在 ${due} 前更新到下一期年度报告，当前仍停在 ${reportPeriod || '--'} 口径，不是最新持仓。`
+		: `当前显示的是缓存快照（${reportPeriod || '--'} 口径），实时数据刷新失败。`;
+}

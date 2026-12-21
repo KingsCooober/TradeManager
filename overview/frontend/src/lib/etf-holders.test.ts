@@ -8,6 +8,10 @@ import {
 	huijinHolderNames,
 	holderSummary,
 	sortByHuijinAmount,
+	holderCutoffLabel,
+	holderExpiryAt,
+	holderSnapshotExpired,
+	holderExpiryNotice,
 } from './etf-holders';
 
 function item(overrides: Partial<ETFHolderItem> = {}): ETFHolderItem {
@@ -68,5 +72,36 @@ describe('etf holders helpers', () => {
 		expect(summary.missing).toBe(1);
 		expect(summary.shares).toBe(73_513_073_833);
 		expect(holderSummary(null)).toEqual({ present: 0, pool: 0, shares: 0, amount: 0, missing: 0 });
+	});
+
+	it('labels the column with the snapshot cutoff date', () => {
+		expect(holderCutoffLabel('2025-12-31')).toBe('截止 2025-12-31');
+		expect(holderCutoffLabel(undefined)).toBe('截止日未知');
+	});
+
+	it('treats a snapshot as expired after the next annual disclosure deadline', () => {
+		// 停在 2025 年度报告，最迟 2027-03-31 应换成 2026 年度报告；用 Y 年报告 → Y+2-03-31 兜底。
+		expect(holderExpiryAt({}, '2025-12-31')).toBe('2027-03-31T23:59:59+08:00');
+		// 后端给了 next_refresh_at 就以它为准。
+		expect(holderExpiryAt({ next_refresh_at: '2027-04-30T00:00:00+08:00' }, '2025-12-31')).toBe('2027-04-30T00:00:00+08:00');
+		const before = Date.parse('2027-03-31T23:00:00+08:00');
+		const after = Date.parse('2027-04-01T00:00:01+08:00');
+		expect(holderSnapshotExpired({}, '2025-12-31', before)).toBe(false);
+		expect(holderSnapshotExpired({}, '2025-12-31', after)).toBe(true);
+		expect(holderSnapshotExpired({ next_refresh_at: '2027-04-30T00:00:00+08:00' }, '2025-12-31', after)).toBe(false);
+	});
+
+	it('stays quiet when fresh and warns on expiry or cached snapshot', () => {
+		const fresh = Date.parse('2026-12-21T12:00:00+08:00');
+		const expired = Date.parse('2027-04-02T12:00:00+08:00');
+		expect(holderExpiryNotice({ stale: false }, '2025-12-31', fresh)).toBe('');
+		const late = holderExpiryNotice({ stale: false }, '2025-12-31', expired);
+		expect(late).toContain('年报快照已过期');
+		expect(late).toContain('2027-03-31');
+		expect(late).toContain('2025-12-31');
+		expect(late).toContain('不是最新持仓');
+		const cached = holderExpiryNotice({ stale: true }, '2025-12-31', fresh);
+		expect(cached).toContain('缓存快照');
+		expect(cached).toContain('2025-12-31');
 	});
 });
