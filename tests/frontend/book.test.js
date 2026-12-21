@@ -58,7 +58,8 @@ describe('book 阅读器', () => {
 
   test('文字版 content.html 有 259 个与 PDF 页序一致的 section', () => {
     const html = read('book/content.html');
-    const pages = [...html.matchAll(/<section class="bp" id="bp-(\d+)" data-page="(\d+)"/g)]
+    // section 可带附加 class（bp-image / bp-blankpage），但 id 与 data-page 必须成对
+    const pages = [...html.matchAll(/<section class="bp[^"]*" id="bp-(\d+)" data-page="(\d+)"/g)]
       .map((m) => ({ id: Number(m[1]), page: Number(m[2]) }));
     assert.equal(pages.length, 259, '应正好 259 页');
     for (let i = 0; i < pages.length; i++) {
@@ -94,17 +95,54 @@ describe('book 阅读器', () => {
 
   test('文字版正文结构与章节标题来自 TOC（OCR 常丢引号）', () => {
     const html = read('book/content.html');
-    const chapters = [...html.matchAll(/<h2 class="bp-chapter">([^<]+)<\/h2>/g)].map((m) => m[1]);
+    const chapters = [...html.matchAll(/<h2 class="bp-chapter[^"]*">([^<]+)<\/h2>/g)].map((m) => m[1]);
+    // 目录里的长标题会被拆成「主标题 + 副标题」两行（原书就是两行），
+    // 副标题单独在 <h3 class="bp-lead">，拼回去才是完整标题
+    const leads = [...html.matchAll(/<h3 class="bp-lead[^"]*">([^<]+)<\/h3>/g)].map((m) => m[1]);
     assert.ok(chapters.length > 80, `章节标题过少：${chapters.length}`);
     // 目录里的 level-2 标题必须都能在正文里找到（引号/空格差异用包含判断）
     const toc = JSON.parse(read('book/toc.json'));
     const strip = (s) => s.replace(/[\s“”"'‘’（）()\-—－一/·:：、，。？?！!]/g, '');
-    const body = strip(chapters.join('|'));
+    const body = strip(chapters.concat(leads).join('|'));
     let missing = 0;
     for (const item of toc.toc.filter((t) => t.level === 2)) {
       const key = strip(item.title).slice(0, 8);
       if (key && !body.includes(key)) missing += 1;
     }
     assert.ok(missing <= 3, `有 ${missing} 个目录章节标题在正文里找不到`);
+  });
+
+  test('文字版版式按 PDF 实测比例还原（页面比例 / 字号 / 页眉页脚位置）', () => {
+    const css = read('css/book.css');
+    // 纸页比例与原 PDF 一致：471 × 704
+    assert.match(css, /min-height:\s*calc\(var\(--bp-w\)\s*\*\s*1\.4934\)/);
+    // 正文字号、行距、缩进
+    assert.match(css, /font-size:\s*calc\(var\(--bp-w\)\s*\*\s*0\.0238\)/);
+    assert.match(css, /line-height:\s*1\.763/);
+    assert.match(css, /\.book-text p \{[^}]*text-indent:\s*2em/s);
+    // 章标题黑体、小标题居中加粗、正文宋体
+    assert.match(css, /\.book-text \.bp-chapter \{[^}]*font-size:\s*1\.8em/s);
+    assert.match(css, /\.book-text \.bp-sub \{[^}]*text-align:\s*center/s);
+    assert.match(css, /font-family:\s*"Songti SC",\s*"SimSun"/);
+    // 页眉页脚用绝对定位贴在纸页上下（与原书位置一致），不再排在正文流里
+    assert.match(css, /\.book-text \.bp-run \{[^}]*position:\s*absolute/s);
+    assert.match(css, /\.book-text \.bp-foot \{[^}]*position:\s*absolute/s);
+    // 窄屏改成流式，避免整页缩放把正文压到 9px
+    assert.match(css, /@media \(max-width: 700px\)/);
+  });
+
+  test('文字版页眉页脚遵循原书奇偶页规则', () => {
+    const html = read('book/content.html');
+    // 奇数页页眉 = 所属「第 X 部分」（靠右），偶数页 = 书名（靠左）
+    const oddRun = /<section class="bp[^"]*" id="bp-25"[^>]*><div class="bp-run bp-run-part">/;
+    const evenRun = /<section class="bp[^"]*" id="bp-26"[^>]*><div class="bp-run bp-run-book">/;
+    assert.match(html, oddRun);
+    assert.match(html, evenRun);
+    // 页脚带奇偶标记，CSS 据此把原书页码贴到外侧
+    assert.match(html, /id="bp-25"[\s\S]*?<div class="bp-foot is-odd">/);
+    assert.match(html, /id="bp-26"[\s\S]*?<div class="bp-foot is-even">/);
+    // 长标题拆成主标题 + 副标题（原书两行），两种副标题分别标记
+    assert.match(html, /<h2 class="bp-chapter has-sub">讲与听<\/h2><h3 class="bp-lead">——3000点需要坚持<\/h3>/);
+    assert.match(html, /<h2 class="bp-chapter has-cont">新股破发预示市场转弱<\/h2><h3 class="bp-lead bp-lead-cont">宜从进攻变为防御<\/h3>/);
   });
 });

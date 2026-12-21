@@ -635,111 +635,183 @@ html[data-wallpaper-glass="on"] .book-pages {
 	background: color-mix(in srgb, var(--accent-blue, #2476d2) 12%, transparent);
 	color: var(--accent-blue, #2476d2);
 }
+/*
+ * 文字版按原书版式还原（尺寸全部来自 PDF 扫描页实测，单位是「页宽的百分比」）：
+ *   页面比例 471 : 704（1 页宽 = 1.4934 页高）
+ *   版心左右边距 11.75%，正文起点距页顶 15.9%，末行距页底 11.8%
+ *   正文 30 字/行、行距 1.763（实测 33.46px 字身 / 59px 行距，页宽 1310px）
+ *   章标题黑体 1.80 倍；小标题宋体加粗 1.22 倍居中；副标题（——xxx）宋体 1.40 倍
+ *   页眉距页顶 13.4%，奇数页靠右写「第 X 部分」（“第 X 部分”加粗）、偶数页靠左写书名
+ *   页脚距页底 4.9%，奇数页靠右、偶数页靠左（原书页码）
+ * 所有字号/间距都用 --bp-w（页宽）算，窄屏等比缩小，观感与 PDF 模式一致。
+ */
 .book-text {
+	--bp-w: 900px;
 	max-width: var(--book-max);
 	margin: 0 auto;
-	padding: 26px 30px 64px;
+	padding: 22px 18px 56px;
 	background: var(--bg-card, #fff);
 	border: 1px solid var(--border-card, rgba(0, 0, 0, 0.06));
 	border-radius: 14px;
 	box-shadow: var(--shadow-sm, 0 8px 26px rgba(31, 49, 70, 0.04));
-	font-family: "Noto Serif SC", "Songti SC", "Source Han Serif SC", Georgia, serif;
-	font-size: 17px;
-	line-height: 1.95;
-	color: var(--text-primary, #172033);
+	container-type: inline-size;
+}
+@supports (width: 1cqw) {
+	.book-text {
+		--bp-w: min(900px, 100cqw);
+	}
 }
 .book-text[hidden] {
 	display: none;
 }
 .book-text .bp {
 	position: relative;
-	padding: 26px 0 40px;
-	border-bottom: 1px dashed var(--border-divider, rgba(0, 0, 0, 0.08));
+	box-sizing: border-box;
+	width: var(--bp-w);
+	max-width: 100%;
+	min-height: calc(var(--bp-w) * 1.4934);
+	margin: 0 auto 16px;
+	padding: calc(var(--bp-w) * 0.235) calc(var(--bp-w) * 0.1175) calc(var(--bp-w) * 0.0967);
+	background: #fff;
+	border-radius: 3px;
+	box-shadow: 0 2px 10px rgba(15, 23, 42, 0.12);
+	font-family: "Songti SC", "SimSun", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+	/* 字号比原书小约 7%（原书 30.16 字/行，这里 32.1 字/行）：
+	   OCR 补了中英文之间的空格、又合并了段内换行，按原字号重排每页会多出 1–3 行，
+	   页面被撑高就不再是「一页 = 一个纸页」。收到这个值后 259 页全部正好一页高，
+	   和 PDF 模式的翻页节奏一致（实测 0 页溢出）。 */
+	font-size: calc(var(--bp-w) * 0.0238);
+	line-height: 1.763;
+	color: #262626;
 	scroll-margin-top: 120px;
 }
 .book-text .bp:last-child {
-	border-bottom: 0;
+	margin-bottom: 0;
 }
+
+/* 页眉：原书奇数页靠右（第 X 部分 篇章名），偶数页靠左（书名） */
 .book-text .bp-run {
-	margin: 0 0 18px;
-	text-align: center;
-	font-family: inherit;
-	font-size: 12.5px;
-	letter-spacing: 0.08em;
-	color: var(--text-tertiary, #8b97a5);
-}
-.book-text .bp-chapter {
-	margin: 6px 0 22px;
-	font-size: 26px;
-	line-height: 1.35;
-	font-weight: 700;
-	text-align: left;
+	position: absolute;
+	top: calc(var(--bp-w) * 0.1404);
+	left: calc(var(--bp-w) * 0.1175);
+	right: calc(var(--bp-w) * 0.1175);
+	font-size: calc(var(--bp-w) * 0.0229);
+	line-height: 1.4;
 	letter-spacing: 0.02em;
-	color: var(--text-primary, #172033);
+	color: #4f4f4f;
+	text-align: left;
 }
+.book-text .bp-run-book {
+	font-size: calc(var(--bp-w) * 0.0212);
+}
+.book-text .bp-run-part {
+	text-align: right;
+}
+.book-text .bp-run-part strong {
+	font-weight: 700;
+	color: #333;
+}
+.book-text .bp-run-ed {
+	margin-left: 0.25em;
+	font-size: 0.62em;
+	color: #8c8c8c;
+}
+
+/* 章标题：黑体加粗，约正文 1.8 倍，左对齐；原书标题与正文之间留白约 0.245 页宽 */
+.book-text .bp-chapter {
+	margin: 0 0 calc(var(--bp-w) * 0.2334);
+	font-family: "Source Han Sans SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Heiti SC", sans-serif;
+	font-size: 1.8em;
+	line-height: 1.28;
+	font-weight: 700;
+	text-align: left;
+	letter-spacing: 0;
+	color: #111;
+}
+/* 有副标题（——xxx）或标题折行时，标题与副标题挨得近，留白交给副标题 */
+.book-text .bp-chapter.has-sub,
+.book-text .bp-chapter.has-cont {
+	margin-bottom: calc(var(--bp-w) * 0.0148);
+}
+/* 副标题（——3000点需要坚持）：宋体，约正文 1.4 倍，与标题同起边 */
+.book-text .bp-lead {
+	margin: 0 0 calc(var(--bp-w) * 0.2334);
+	font-family: inherit;
+	font-size: 1.4em;
+	line-height: 1.3;
+	font-weight: 400;
+	text-align: left;
+	color: #3a3a3a;
+}
+/* 标题折行的第二行：与原标题同字号同字体 */
+.book-text .bp-lead-cont {
+	font-family: "Source Han Sans SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Heiti SC", sans-serif;
+	font-size: 1.8em;
+	font-weight: 700;
+	line-height: 1.28;
+	color: #111;
+	margin-top: calc(var(--bp-w) * 0.0012);
+}
+
+/* 小标题：居中、宋体加粗，约正文 1.22 倍，上下留白约 0.08 页宽 */
 .book-text .bp-sub {
-	margin: 26px 0 14px;
-	font-size: 19px;
-	line-height: 1.5;
+	margin: calc(var(--bp-w) * 0.0405) 0 calc(var(--bp-w) * 0.0415);
+	font-family: inherit;
+	font-size: 1.22em;
+	line-height: 1.4;
 	font-weight: 700;
 	text-align: center;
-	color: var(--text-primary, #172033);
+	color: #1a1a1a;
 }
-.book-text .bp-sub-lead {
-	margin-top: 0;
-	text-align: left;
-	font-size: 17px;
-	font-weight: 600;
-	color: var(--text-secondary, #56657a);
-}
+
+/* 正文：段首缩进 2 字、两端对齐，段间无额外留白（原书行距一致） */
 .book-text p {
-	margin: 0 0 14px;
+	margin: 0;
 	text-indent: 2em;
 	text-align: justify;
 	word-break: break-word;
+	orphans: 2;
+	widows: 2;
 }
 .book-text p.bp-sign {
 	text-indent: 0;
 	text-align: right;
-	font-size: 15.5px;
-	color: var(--text-secondary, #56657a);
+	font-size: 0.95em;
+	color: #3a3a3a;
 }
-.book-text .bp-figure {
-	margin: 18px auto;
-	text-align: center;
-}
-.book-text .bp-figure img {
-	display: block;
-	max-width: 100%;
-	height: auto;
-	margin: 0 auto;
-	border-radius: 4px;
-	box-shadow: 0 2px 12px rgba(15, 23, 42, 0.10);
-	background: #fff;
-}
-.book-text .bp-figure.bp-table img {
-	box-shadow: none;
-	border: 1px solid var(--border-card, rgba(0, 0, 0, 0.08));
-}
-.book-text .bp-blank {
-	padding: 48px 0;
-	text-align: center;
-	color: var(--text-tertiary, #8b97a5);
-	font-size: 13px;
-	letter-spacing: 0.1em;
-}
+
+/* 页脚：原书页码，奇数页靠右、偶数页靠左；PDF 页序仅在悬停时淡出提示 */
 .book-text .bp-foot {
+	position: absolute;
+	bottom: calc(var(--bp-w) * 0.0722);
+	left: calc(var(--bp-w) * 0.1175);
+	right: calc(var(--bp-w) * 0.1175);
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	margin-top: 22px;
-	padding-top: 10px;
-	border-top: 1px solid var(--border-divider, rgba(0, 0, 0, 0.06));
-	font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-	font-size: 11.5px;
-	color: var(--text-tertiary, #8b97a5);
+	align-items: baseline;
+	gap: 1em;
+	font-size: calc(var(--bp-w) * 0.019);
+	line-height: 1;
 	letter-spacing: 0.04em;
+	color: #8c8c8c;
+}
+.book-text .bp-foot.is-odd .bp-printed {
+	margin-left: auto;
+}
+.book-text .bp-foot.is-even .bp-printed {
+	margin-right: auto;
+}
+.book-text .bp-foot .bp-printed {
+	font-variant-numeric: tabular-nums;
+}
+.book-text .bp-foot .bp-pdf {
+	font-size: 0.86em;
+	letter-spacing: 0.02em;
+	color: #b3b3b3;
+	opacity: 0;
+	transition: opacity 0.15s ease;
+}
+.book-text .bp:hover .bp-foot .bp-pdf {
+	opacity: 1;
 }
 .book-text .bp-foot .bp-pdf::before {
 	content: "PDF 第 ";
@@ -747,8 +819,47 @@ html[data-wallpaper-glass="on"] .book-pages {
 .book-text .bp-foot .bp-pdf::after {
 	content: " 页";
 }
-.book-text .bp-foot .bp-printed {
-	font-variant-numeric: tabular-nums;
+
+/* 插图（表格 / 图表）：与版心同宽、居中、不加阴影 */
+.book-text .bp-figure {
+	margin: 0 auto;
+	text-align: center;
+}
+.book-text .bp-figure img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	margin: 0 auto;
+	border-radius: 0;
+	box-shadow: none;
+	background: #fff;
+}
+
+/* 整页图片（封面 / 目录 / 篇章隔页 / 图表页）：铺满整页，与原 PDF 一致 */
+.book-text .bp-image {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	overflow: hidden;
+}
+.book-text .bp-image .bp-figure {
+	width: 100%;
+	margin: 0;
+}
+.book-text .bp-image img {
+	width: 100%;
+}
+
+/* 空白页占位 */
+.book-text .bp-blankpage .bp-blank {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	font-size: calc(var(--bp-w) * 0.0155);
+	letter-spacing: 0.12em;
+	color: #b0b0b0;
 }
 html[data-wallpaper-glass="on"] .book-text {
 	backdrop-filter: var(--aw-glass-filter, blur(16px) saturate(140%));
@@ -756,27 +867,60 @@ html[data-wallpaper-glass="on"] .book-text {
 }
 @media (max-width: 1080px) {
 	.book-text {
-		padding: 18px 18px 48px;
+		padding: 18px 14px 48px;
+	}
+}
+/* 窄屏（手机）：整页按 A4 等比缩小会把正文压到 9px，读不了。
+   这里放弃「一页 = 一个纸页」，改成流式排版，但字体、缩进、居中标题、
+   页眉页脚的位置关系全部保留 —— 观感仍是同一本书。 */
+@media (max-width: 700px) {
+	.book-text .bp {
+		min-height: 0;
+		padding: 16px 16px 40px;
 		font-size: 16px;
+		line-height: 1.78;
+	}
+	.book-text .bp-run {
+		position: static;
+		margin: 0 0 12px;
+		font-size: 12px;
+	}
+	.book-text .bp-run-book {
+		font-size: 12px;
 	}
 	.book-text .bp-chapter {
-		font-size: 22px;
+		margin: 0 0 20px;
+	}
+	.book-text .bp-chapter.has-sub,
+	.book-text .bp-chapter.has-cont {
+		margin-bottom: 6px;
+	}
+	.book-text .bp-lead {
+		margin: 0 0 20px;
 	}
 	.book-text .bp-sub {
-		font-size: 17.5px;
+		margin: 18px 0;
+	}
+	.book-text .bp-foot {
+		position: static;
+		margin-top: 16px;
+		padding-top: 8px;
+		border-top: 1px solid rgba(0, 0, 0, 0.06);
+		font-size: 12px;
+	}
+	.book-text .bp-foot .bp-pdf {
+		opacity: 1;
+	}
+	.book-text .bp-blankpage .bp-blank {
+		position: static;
+		padding: 64px 0;
+		font-size: 12px;
 	}
 }
 @media (max-width: 560px) {
 	.book-text {
-		padding: 14px 12px 40px;
-		font-size: 15.5px;
-		line-height: 1.85;
-	}
-	.book-text .bp-chapter {
-		font-size: 20px;
-	}
-	.book-text .bp-sub {
-		font-size: 16.5px;
+		padding: 12px 8px 40px;
+		border-radius: 10px;
 	}
 	.book-view-switch .book-btn {
 		padding: 0 8px;
