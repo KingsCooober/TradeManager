@@ -1,0 +1,49 @@
+/* 「估值 / 股债差」面板：沿用两融面板（.market-margin-panel / .market-margin-chart）
+   的骨架与配色，只补本面板独有的：指数切换条、分位带、书内大底参考线、估值表。 */
+
+.index-valuation-view { min-width: 0; }
+
+/* 指数切换条：一行卡片，选中项高亮；数量固定为 6 个，窄屏自动折行。 */
+.index-valuation-selector { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.index-valuation-selector button { display: grid; gap: 3px; min-width: 0; min-height: 62px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--theme-surface, #ffffff); color: var(--theme-muted, #718197); font: inherit; text-align: left; cursor: pointer; transition: border-color .12s ease, background .12s ease; }
+.index-valuation-selector button:hover { border-color: var(--theme-blue-line, #aac5e1); }
+.index-valuation-selector button.active { border-color: var(--theme-blue-line, #73a5da); background: var(--theme-blue-soft, #edf6ff); }
+.index-valuation-selector button > span { color: var(--theme-subtle, #939eab); font-size: var(--fs-caption); }
+.index-valuation-selector button strong { overflow: hidden; color: var(--theme-text, #34475d); font-size: var(--fs-body); text-overflow: ellipsis; white-space: nowrap; }
+.index-valuation-selector button em { font-family: var(--font-num); font-size: var(--fs-desc); font-style: normal; }
+
+/* 表格面板的表头右侧是说明文字，比两融面板多一行小字。 */
+.index-valuation-table-panel > header { align-items: flex-start; flex-direction: column; }
+.index-valuation-table-panel > header small { color: var(--theme-muted, #7b8999); font-size: var(--fs-desc); line-height: var(--lh-body); }
+
+/* 估值对照表：8 列，第一列是指数名 + 代码；窄屏给最小宽度让容器横向滚动。 */
+.index-valuation-table-scroll { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; }
+.index-valuation-table-scroll::-webkit-scrollbar { height: 8px; }
+.index-valuation-table-scroll::-webkit-scrollbar-track { background: transparent; }
+.index-valuation-table-scroll::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 99px; background: var(--scrollbar-thumb); background-clip: content-box; }
+.index-valuation-table-scroll:focus-visible { outline: 1px solid var(--theme-blue, #2476d2); outline-offset: -1px; }
+.index-valuation-table { display: grid; min-width: 880px; }
+.index-valuation-row { display: grid; grid-template-columns: minmax(180px, 1.6fr) repeat(7, minmax(84px, 1fr)); align-items: center; gap: 8px; width: 100%; padding: 9px 14px; border: 0; border-top: 1px solid var(--line-soft); background: transparent; color: var(--theme-muted, #68798d); font: inherit; font-size: var(--fs-body); text-align: left; cursor: pointer; }
+.index-valuation-row.head { position: sticky; top: 0; z-index: 1; border-top: 0; background: var(--theme-surface-soft, #f7f9fc); color: var(--theme-muted, #8390a0); font-size: var(--fs-desc); cursor: default; }
+.index-valuation-row:not(.head):hover { background: var(--theme-surface-soft, #f7f9fc); }
+.index-valuation-row.active { box-shadow: inset 2px 0 0 var(--theme-blue-solid, #4d7fc9); background: var(--theme-blue-soft, #f4f9ff); }
+.index-valuation-row > :not(:first-child) { text-align: right; font-family: var(--font-num); }
+.index-valuation-row em { font-style: normal; font-weight: 700; }
+.index-valuation-name { display: grid; gap: 3px; min-width: 0; }
+.index-valuation-name strong { overflow: hidden; color: var(--theme-text, #34475d); font-family: var(--font-ui); font-size: var(--fs-body); text-overflow: ellipsis; white-space: nowrap; }
+.index-valuation-name small { overflow: hidden; color: var(--theme-subtle, #8b97a5); font-size: var(--fs-desc); text-overflow: ellipsis; white-space: nowrap; }
+
+/* 图表：历史分位带（P20–P80）与中位线、书内大底参考线。 */
+.index-valuation-view .market-margin-area { fill: url(#indexValuationArea); }
+.index-valuation-band { fill: var(--theme-blue-soft, #edf5ff); opacity: .7; }
+.index-valuation-median { stroke-opacity: .5; stroke-dasharray: 4 5; }
+.index-valuation-zero { stroke: var(--line); stroke-width: 1; }
+.index-valuation-book-line { stroke: var(--theme-green, #269b76); stroke-width: 1.2; stroke-dasharray: 6 4; stroke-opacity: .75; }
+.index-valuation-book-label { fill: var(--theme-green, #269b76); font-family: var(--font-num); font-size: var(--fs-desc); }
+.market-margin-legend .valuation-main { color: var(--theme-blue, #2476d2); }
+.market-margin-legend .valuation-band { color: var(--theme-blue-line, #9dc3e6); }
+.market-margin-legend .valuation-median { color: var(--theme-amber, #946c18); }
+.market-margin-legend .valuation-book { color: var(--theme-green, #269b76); }
+
+@media (max-width: 1280px) { .index-valuation-selector { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .index-valuation-selector { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

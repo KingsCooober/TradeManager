@@ -12,6 +12,46 @@ This document tracks the stock-related data sources that form the `easy-stock` d
 | EastMoney Datacenter | `datacenter-web.eastmoney.com` | `/api/v1/market/margin-balance` | Shanghai, Shenzhen, and Beijing financing balance, securities-lending balance, total margin balance, and financing net purchases. |
 | CLS | `www.cls.cn` | `/api/v1/market/news` | Market telegraph news. |
 | 短线侠 / 开盘啦 | `duanxianxia.com`, `ds.duanxianxia.com` | `/api/v1/themes/overview`, `/api/v1/themes/screen`, `/api/v1/short-term/limit-up-ladder` | 开盘啦题材排名、龙一至龙五、涨停/连板池与逐股炒作题材。 |
+| 蛋卷基金 | `danjuanfunds.com` | `/api/v1/market/index-valuation` | 指数 PE / PB / 股息率 / PE·PB 历史分位快照（网页端公开接口，无需登录，周频）；指数 PE 周频历史用于画分位带。 |
+| EastMoney Datacenter | `datacenter-web.eastmoney.com` | `/api/v1/market/index-valuation` | 中债国债到期收益率：10 年期（列 `EMM00166466`，`RPTA_WEB_TREASURYYIELD` 报表）。按自然日给行、节假日为 null，取序列时跳过而不补值。 |
+
+## Index Valuation & Equity-Bond Spread
+
+- 股债差 = 指数股息率 − 10 年期国债收益率，单位百分点；当前值是当期股息率与当期国债直接相减，不是近似。
+- 蛋卷把股息率 / ROE 给成小数（`0.0334` = 3.34%），后端换算成百分点，与国债收益率同口径再交给前端。
+- 蛋卷的股息率历史 / 股债差历史接口需要登录（`result_code 300001`），因此历史分支按恒定派息率近似：`yield_t = yield_now × PE_now / PE_t`。每个数据点都带 `spread_approximate` 标记，UI 上必须如实写明是近似趋势参考。
+- 国债序列按估值日取「最近一个不晚于该日的交易日」，不做插值、不前值填充到未来日期。
+- 蛋卷 PE 为 0 表示亏损/未计算，这类指数直接剔除并把原因写进 `meta.fallback_reason`，不会当成 0 倍 PE 参与分位。
+- 覆盖指数：上证50、沪深300、中证500、中证红利、中证银行、恒生指数（`indexvaluation.trackedIndexes`）。央企指数蛋卷无数据。
+
+## Macro Liquidity (L2) & Policy Signal (L3)
+
+全部来自 `datacenter-web.eastmoney.com` 的宏观报表（`data.eastmoney.com/cjsj` 页面背后的表），
+列名到中文标题的映射逐项对照过其网页端脚本，不是按字段名猜的：
+
+| 报表 | 字段 → 含义 |
+| --- | --- |
+| `RPT_ECONOMY_CURRENCY_SUPPLY` | `BASIC_CURRENCY` = M2、`CURRENCY` = M1、`FREE_CASH` = M0（余额亿元，`*_SAME` 为同比 %） |
+| `RPT_ECONOMY_RMB_LOAN` | `RMB_LOAN` = 当月新增、`RMB_LOAN_ACCUMULATE` = 年内累计（亿元，`RMB_LOAN_SAME` 为同比 %） |
+| `RPT_ECONOMY_DEPOSIT_RESERVE` | `INTEREST_RATE_BB/BA` = 大型机构调整前/后、`INTEREST_RATE_SB/SA` = 中小型，`CHANGE_RATE_B/S` = 变动（百分点）；`REMARK` 为央行公告原文 |
+| `RPTA_WEB_RATE` | `LPR1Y` / `LPR5Y` = 一年期 / 五年期以上 LPR，`RATE_1/2` = 同口径基准利率；**只有 `TRADE_DATE` 可排序**，且需 `filter` 限定起点（否则 527 页） |
+| `RPT_ECONOMY_GDP` | `DOMESTICL_PRODUCT_BASE` = 现价累计总量、`SUM_SAME` = 同比（季度累计） |
+| `RPT_ECONOMY_CPI` | `NATIONAL_SAME` = 同比、`NATIONAL_SEQUENTIAL` = 环比 |
+| `RPT_ECONOMY_PPI` | `BASE_SAME` = 同比 |
+| `RPT_ECONOMY_PMI` | `MAKE_INDEX` = 制造业、`NMAKE_INDEX` = 非制造业（50 为荣枯线） |
+| `RPT_ECONOMY_STOCK_STATISTICS` | `TOTAL_MARKE_SH` / `TOTAL_MARKE_SZ` = 沪深月度总市值（亿元）；未披露月份为 null，跳过不用 0 顶 |
+
+口径与降级规则：
+
+- 上游把缺失值写成 `0`（如某些月份 M2 余额/同比为 0），一律按**缺失**处理，不当 0 值参与计算。
+- 巴菲特指数 = 沪深总市值 ÷ TTM 名义 GDP（均亿元，×100 得百分比）。TTM = 最近四个季度现价 GDP 合计；
+  Q4 累计量本身就是全年，不再叠加上年 Q4。
+- 历史点只在「季度末月与该月总市值都存在」时出点；任一侧缺失就跳过，不拿上一季、不插值。
+  头部读数用最新月份总市值 ÷ 不晚于该月的最新 TTM GDP，两者日期分别写在 `cap_month` / `gdp_quarter`。
+- 政策事件只在**真实变动**时生成：存款准备金率取报表里的历次调整，LPR 仅相邻两次报价不同才记一条
+  （一年期与五年期分别记）。方向由变动符号决定（下调 = easing、上调 = tightening），不是评级或预测。
+- 政策松紧计数窗口是「最新观测日往前推 12 个月」；比锚点更晚的生效日（尚未到生效日的降准）不计入。
+- 各序列分别降级：任一报表失败只让对应块为空并写入 `meta.fallback_reason`，其余照常返回。
 
 ## Trend Theme Radar Priority
 

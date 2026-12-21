@@ -7,19 +7,23 @@ import {
 	Building2,
 	ChartCandlestick,
 	ChartSpline,
+	Coins,
 	ChevronDown,
 	Clock3,
 	Database,
 	ExternalLink,
 	FileSearch,
+	Gavel,
 	Landmark,
 	LoaderCircle,
 	Megaphone,
 	Newspaper,
+	Scale,
 	RefreshCw,
 	SearchCheck,
 	Sparkles,
 	TrendingUp,
+	Waves,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -32,6 +36,9 @@ import type {
 	MarketIndexSeries,
 	MarketIndexSnapshot,
 	MarketIndustryMomentum,
+	IndexValuationBoard,
+	MarketLiquidityBoard,
+	PolicySignalBoard,
 	MarketMarginPoint,
 	MarketFuturesPositionSeries,
 	MarketFuturesMembers,
@@ -64,6 +71,9 @@ import {
 	ModuleState,
 	ResearchView,
 } from './market/MarketDataViews';
+import { IndexValuationView } from './market/IndexValuationView';
+import { LiquidityView } from './market/LiquidityView';
+import { PolicySignalView } from './market/PolicySignalView';
 import { SectorFlowWorkspace } from './SectorFlowWorkspace';
 import { ThemeLibraryWorkspace } from './ThemeLibraryWorkspace';
 import { ETFSubscriptionView } from './market/ETFSubscriptionView';
@@ -78,6 +88,9 @@ type LoadState = 'idle' | 'loading' | 'ready' | 'error';
 const moduleIcons = {
 	pulse: Newspaper,
 	'core-indexes': ChartCandlestick,
+	'index-valuation': Scale,
+	'macro-liquidity': Waves,
+	'policy-signal': Gavel,
 	'sector-flow': Activity,
 	'industry-momentum': TrendingUp,
 	'industry-flow': Building2,
@@ -119,6 +132,9 @@ export function MarketOverviewWorkspace({ config, refreshKey }: Props) {
 	const [industries, setIndustries] = useState<MarketIndustryMomentum[]>([]);
 	const [flows, setFlows] = useState<MarketFundFlow[]>([]);
 	const [margins, setMargins] = useState<MarketMarginPoint[]>([]);
+	const [valuation, setValuation] = useState<IndexValuationBoard | null>(null);
+	const [liquidity, setLiquidity] = useState<MarketLiquidityBoard | null>(null);
+	const [policySignal, setPolicySignal] = useState<PolicySignalBoard | null>(null);
 	const [marginLimit, setMarginLimit] = useState(1215);
 	const [futuresPosition, setFuturesPosition] = useState<MarketFuturesPositionSeries | null>(null);
 	const [futuresMembers, setFuturesMembers] = useState<MarketFuturesMembers | null>(null);
@@ -196,6 +212,18 @@ export function MarketOverviewWorkspace({ config, refreshKey }: Props) {
 			} else if (activeView === 'margin-balance') {
 				const payload = await requestJSON<{ data: MarketMarginPoint[]; meta: SourceMeta }>(config, `/api/v1/market/margin-balance?limit=${marginLimit}`);
 				setMargins(payload.data);
+				setModuleMeta(payload.meta);
+			} else if (activeView === 'index-valuation') {
+				const payload = await requestJSON<{ data: IndexValuationBoard; meta: SourceMeta }>(config, '/api/v1/market/index-valuation');
+				setValuation(payload.data);
+				setModuleMeta(payload.meta);
+			} else if (activeView === 'macro-liquidity') {
+				const payload = await requestJSON<{ data: MarketLiquidityBoard; meta: SourceMeta }>(config, '/api/v1/market/liquidity');
+				setLiquidity(payload.data);
+				setModuleMeta(payload.meta);
+			} else if (activeView === 'policy-signal') {
+				const payload = await requestJSON<{ data: PolicySignalBoard; meta: SourceMeta }>(config, '/api/v1/market/policy-signal');
+				setPolicySignal(payload.data);
 				setModuleMeta(payload.meta);
 			} else if (activeView === 'futures-position') {
 				setFuturesConsensus(null);
@@ -384,6 +412,9 @@ export function MarketOverviewWorkspace({ config, refreshKey }: Props) {
 
 			{activeView === 'national-team' ? <ETFSubscriptionView config={config} refreshKey={refreshKey + nationalTeamRefreshKey} /> : activeView === 'sector-flow' ? <SectorFlowWorkspace config={config} refreshKey={refreshKey + sectorFlowRefreshKey} /> : activeView === 'theme-library' ? <ThemeLibraryWorkspace config={config} refreshKey={refreshKey + themeLibraryRefreshKey} /> : activeView === 'pulse' ? <PulseView news={news} themes={themes} themeMeta={themeMeta} sources={sources} state={pulseState} error={pulseError} lastUpdated={lastUpdated} /> : <ModuleState state={moduleState} error={moduleError}>
 				{activeView === 'core-indexes' && <CoreIndexView indexes={indexes} selectedID={selectedIndexID} onSelect={setSelectedIndexID} series={indexSeries} seriesLoading={seriesLoading} meta={moduleMeta} />}
+				{activeView === 'index-valuation' && <IndexValuationView board={valuation} meta={moduleMeta} />}
+				{activeView === 'macro-liquidity' && <LiquidityView board={liquidity} meta={moduleMeta} />}
+				{activeView === 'policy-signal' && <PolicySignalView board={policySignal} meta={moduleMeta} />}
 				{activeView === 'industry-momentum' && <IndustryMomentumView items={industries} meta={moduleMeta} />}
 				{isFlowView(activeView) && <FundFlowView key={activeView} items={flows} dimension={flowDimension(activeView)} meta={moduleMeta} />}
 				{activeView === 'margin-balance' && <MarginBalanceView items={margins} limit={marginLimit} onLimit={setMarginLimit} meta={moduleMeta} />}

@@ -1,0 +1,45 @@
+/* 「资金面」面板（L2）：沿用两融/估值面板的骨架（.market-margin-panel、
+   .market-margin-chart-wrap），只补本面板独有的：摘要 4 列、指标切换、
+   巴菲特指数读数区、柱状条与参考线。 */
+
+.liquidity-view { min-width: 0; }
+.liquidity-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.liquidity-switch { display: flex; align-items: center; gap: 4px; }
+.liquidity-panel-head-right { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+.liquidity-switch button { min-width: 72px; min-height: 30px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--theme-surface-soft, #f9fbfd); color: var(--theme-muted, #718197); font: inherit; font-size: var(--fs-desc); cursor: pointer; }
+.liquidity-switch button:hover { border-color: var(--theme-blue-line, #aac5e1); color: var(--theme-blue, #2476d2); }
+.liquidity-switch button.active { border-color: var(--theme-blue-line, #73a5da); background: var(--theme-blue-soft, #edf6ff); color: var(--theme-blue, #2476d2); font-weight: 700; }
+
+/* 巴菲特指数读数：大字百分比 + 位置说明 + 两个口径日期。 */
+.liquidity-buffett-readout { display: grid; gap: 4px; padding: 14px 16px 4px; }
+.liquidity-buffett-readout strong { font-family: var(--font-num); font-size: 30px; line-height: 1.1; }
+.liquidity-buffett-readout strong.buffett-low { color: var(--theme-green, #269b76); }
+.liquidity-buffett-readout strong.buffett-caution { color: var(--theme-amber, #946c18); }
+.liquidity-buffett-readout strong.buffett-very-caution { color: var(--theme-red, #df6b63); }
+.liquidity-buffett-readout strong.buffett-extreme { color: var(--theme-red, #c0392b); }
+.liquidity-buffett-readout strong.buffett-unknown { color: var(--theme-muted, #7b8999); }
+.liquidity-buffett-readout span { color: var(--theme-muted, #68798d); font-size: var(--fs-desc); line-height: var(--lh-body); }
+.liquidity-buffett-readout em { color: var(--theme-subtle, #8b97a5); font-size: var(--fs-desc); font-style: normal; }
+
+/* 图表高度统一压到 320/300 的 viewBox，容器给最小高度即可。 */
+.liquidity-chart-wrap { min-height: 320px; }
+
+/* 巴菲特指数参考线（120/130/150%）与普通参考线区分开。 */
+.liquidity-ref-line { stroke: var(--theme-amber, #946c18); stroke-width: 1; stroke-dasharray: 5 5; stroke-opacity: .6; }
+.liquidity-ref-label { fill: var(--theme-amber, #946c18); font-family: var(--font-num); font-size: var(--fs-desc); }
+.liquidity-area { fill: url(#buffettArea); }
+.liquidity-view .market-margin-line.valuation-median { stroke: var(--theme-amber, #946c18); stroke-width: 1.7; stroke-dasharray: 5 4; }
+
+/* 贷款柱：正负两色，不用红绿行情语义（这里是净增/净减）。 */
+.liquidity-bar.up { fill: var(--theme-blue, #2476d2); }
+.liquidity-bar.down { fill: var(--theme-muted, #a0abb7); }
+
+.market-margin-crosshair circle.median { fill: var(--theme-amber, #946c18); }
+
+@media (max-width: 1100px) { .liquidity-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) {
+	.liquidity-buffett-readout strong { font-size: 24px; }
+	.liquidity-switch { width: 100%; }
+	.liquidity-switch button { flex: 1; min-width: 0; }
+}

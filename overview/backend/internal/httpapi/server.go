@@ -25,12 +25,16 @@ import (
 	"easy-stock/backend/internal/portfolioinspection"
 	"easy-stock/backend/internal/portfoliooptimization"
 	"easy-stock/backend/internal/providers/cls"
+	"easy-stock/backend/internal/providers/danjuan"
 	"easy-stock/backend/internal/providers/duanxianxia"
 	"easy-stock/backend/internal/providers/eastmoney"
 	"easy-stock/backend/internal/providers/fund"
 	futurespositionprovider "easy-stock/backend/internal/providers/futuresposition"
 	"easy-stock/backend/internal/providers/hotstock"
+	indexvaluationprovider "easy-stock/backend/internal/providers/indexvaluation"
+	"easy-stock/backend/internal/providers/marketliquidity"
 	marketoverviewprovider "easy-stock/backend/internal/providers/marketoverview"
+	"easy-stock/backend/internal/providers/policysignal"
 	"easy-stock/backend/internal/providers/sina"
 	"easy-stock/backend/internal/providers/tdx"
 	"easy-stock/backend/internal/providers/tencent"
@@ -84,6 +88,14 @@ type Server struct {
 	hotStockProvider         HotStockProvider
 	futuresPosition          FuturesPositionProvider
 	marketOverview           MarketOverviewProvider
+	indexValuation           IndexValuationProvider
+	liquidity                LiquidityProvider
+	policySignal             PolicySignalProvider
+	// valuationSnapshots 是估值面板的独立长缓存（上游为周频/日频，不宜沿用 45 秒 TTL）。
+	valuationSnapshots *marketOverviewCache
+	// liquiditySnapshots / policySnapshots 同理：宏观数据是月频/季频，单独长缓存。
+	liquiditySnapshots *marketOverviewCache
+	policySnapshots    *marketOverviewCache
 	// sectorFlowSamples 是板块资金流本地采样库：上游分时接口不可用时，曲线由它拼接。
 	sectorFlowSamples        *sectorflowsample.Store
 	sectorFlowSampleInterval time.Duration
@@ -248,6 +260,18 @@ func NewServer(config any) *Server {
 		cfg.MarketOverview = marketoverviewprovider.New(eastMoneyClient, tencentClient, tencentClient, sinaClient,
 			marketoverviewprovider.WithDomesticIndexes(tdxClient), marketoverviewprovider.WithSecondaryIndexFallback(sinaClient))
 	}
+	if cfg.IndexValuation == nil {
+		// 蛋卷估值快照 + 中债 10 年期国债收益率（东财数据中心），合成股债差。
+		cfg.IndexValuation = indexvaluationprovider.New(danjuan.NewClient(), eastMoneyClient)
+	}
+	if cfg.Liquidity == nil {
+		// 资金面（L2）：货币供应量、人民币贷款、LPR 与巴菲特指数，全部来自东财宏观报表。
+		cfg.Liquidity = marketliquidity.New(eastMoneyClient)
+	}
+	if cfg.PolicySignal == nil {
+		// 政策风向标（L3）：降准与 LPR 调整事件流 + CPI/PPI/PMI/GDP 读数。
+		cfg.PolicySignal = policysignal.New(eastMoneyClient)
+	}
 	if cfg.SectorMap == nil {
 		mapper := sector.NewMapper(
 			eastMoneyClient,
@@ -411,6 +435,12 @@ func NewServer(config any) *Server {
 		hotStockProvider:         cfg.HotStocks,
 		futuresPosition:          cfg.FuturesPosition,
 		marketOverview:           cfg.MarketOverview,
+		indexValuation:           cfg.IndexValuation,
+		valuationSnapshots:       newMarketOverviewCache(20 * time.Minute),
+		liquidity:                cfg.Liquidity,
+		liquiditySnapshots:       newMarketOverviewCache(30 * time.Minute),
+		policySignal:             cfg.PolicySignal,
+		policySnapshots:          newMarketOverviewCache(30 * time.Minute),
 		sectorFlowSamples:        cfg.SectorFlowSampleStore,
 		sectorFlowSampleInterval: cfg.SectorFlowSampleInterval,
 		inflection:               cfg.Inflection,
@@ -735,6 +765,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/market/indexes", s.marketIndexesHandler)
 	s.mux.HandleFunc("GET /api/v1/market/national-team-etfs/subscriptions", s.etfSubscriptionsHandler)
 	s.mux.HandleFunc("GET /api/v1/market/index-series", s.marketIndexSeriesHandler)
+	s.mux.HandleFunc("GET /api/v1/market/index-valuation", s.marketIndexValuationHandler)
+	s.mux.HandleFunc("GET /api/v1/market/liquidity", s.marketLiquidityHandler)
+	s.mux.HandleFunc("GET /api/v1/market/policy-signal", s.marketPolicySignalHandler)
 	s.mux.HandleFunc("GET /api/v1/market/industries", s.marketIndustriesHandler)
 	s.mux.HandleFunc("GET /api/v1/market/flows", s.marketFlowsHandler)
 	s.mux.HandleFunc("GET /api/v1/market/sector-flows", s.marketSectorFlowsHandler)

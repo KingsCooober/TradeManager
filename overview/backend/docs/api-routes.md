@@ -26,6 +26,9 @@ WebSocket 可以通过 query 传 token：
 | `GET` | `/api/v1/quotes/kline?symbol=000001.SZ&period=day&limit=120` | K-line data. Current implementation tries EastMoney then falls back to Sina. |
 | `GET` | `/api/v1/quotes/kline/batch?symbols=000001.SZ,600000.SH&period=day&limit=40` | Batch K-line histories for up to 30 symbols, with per-symbol fallback and error reporting. |
 | `GET` | `/api/v1/market/margin-balance?limit=120` | Aggregated Shanghai, Shenzhen, and Beijing margin-financing and securities-lending balances by trading day. |
+| `GET` | `/api/v1/market/index-valuation` | 核心指数 PE / PB / 股息率快照 + 10 年期国债收益率，自动算出股债差与各自历史分位（蛋卷估值 + 东财中债报表；20 分钟缓存，与 45 秒行情快照缓存分开）。 |
+| `GET` | `/api/v1/market/liquidity` | 资金面（L2）：M0/M1/M2 余额与同比、人民币贷款当月/累计新增、LPR 报价、巴菲特指数（沪深总市值 ÷ TTM 名义 GDP）及历史分位（东财宏观报表；30 分钟缓存）。 |
+| `GET` | `/api/v1/market/policy-signal` | 政策风向标（L3）：降准与 LPR 调整事件时间线、近 12 个月宽松/收紧次数、CPI/PPI/PMI/GDP 月度与季度读数（东财宏观报表；30 分钟缓存）。 |
 | `GET` | `/api/v1/market/news?source=cls&limit=20` | Market news. Current implementation supports `cls`. |
 | `GET` | `/api/v1/stocks/directory` | Cached A-share stock names and codes for local fuzzy search. |
 | `GET` | `/api/v1/stocks/hot-ranks` | Deduplicated union of the Tonghuashun and EastMoney A-share hot-stock Top 100 lists, including each source rank. |

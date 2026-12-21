@@ -1,0 +1,44 @@
+/* 「政策风向标」面板（L3）：事件时间线 + 四张宏观小图。 */
+
+.policy-signal-view { min-width: 0; }
+.policy-summary, .policy-macro-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.policy-summary strong.stance-easing { color: var(--theme-green, #269b76); }
+.policy-summary strong.stance-tightening { color: var(--theme-red, #df6b63); }
+.policy-summary strong.stance-neutral { color: var(--theme-text, #34475d); }
+.policy-summary strong.stance-unknown { color: var(--theme-muted, #7b8999); }
+
+/* 事件时间线：每行 日期 · 工具 · 标题/细节 · 方向 */
+.policy-timeline { display: grid; max-height: 460px; overflow-y: auto; padding: 4px 14px 8px; }
+.policy-timeline-panel > header small { color: var(--theme-muted, #7b8999); font-size: var(--fs-desc); }
+.policy-event { display: grid; grid-template-columns: 150px 108px minmax(0, 1fr) 64px; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.policy-event:first-child { border-top: 0; }
+.policy-event time { color: var(--theme-muted, #718197); font-family: var(--font-num); font-size: var(--fs-desc); }
+.policy-event-kind { color: var(--theme-subtle, #8b97a5); font-size: var(--fs-desc); }
+.policy-event > div { display: grid; gap: 2px; min-width: 0; }
+.policy-event strong { color: var(--theme-text, #34475d); font-size: var(--fs-body); }
+.policy-event small { color: var(--theme-muted, #7b8999); font-size: var(--fs-desc); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.policy-event em { justify-self: end; padding: 2px 8px; border-radius: 999px; font-size: var(--fs-caption); font-style: normal; font-weight: 700; }
+.policy-event.tone-easing em { background: var(--theme-green-soft, #e8f6f1); color: var(--theme-green, #269b76); }
+.policy-event.tone-tightening em { background: var(--theme-red-soft, #fdeceb); color: var(--theme-red, #df6b63); }
+.policy-event.tone-neutral em { background: var(--theme-surface-soft, #f4f7fa); color: var(--theme-muted, #718197); }
+
+/* 四张宏观小图两列排布 */
+.policy-macro-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.policy-macro-panel > header small { color: var(--theme-muted, #7b8999); font-family: var(--font-num); font-size: var(--fs-desc); }
+.policy-chart-body { padding: 6px 10px 0; }
+.policy-chart { display: block; width: 100%; height: 200px; overflow: visible; }
+.policy-chart-empty { fill: var(--theme-muted, #8995a5); font-size: 13px; }
+.policy-bar.positive { fill: var(--theme-blue, #2476d2); }
+.policy-bar.negative { fill: var(--theme-muted, #a0abb7); }
+
+@media (max-width: 1100px) {
+	.policy-summary, .policy-macro-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.policy-macro-grid { grid-template-columns: minmax(0, 1fr); }
+	/* 窄屏：日期与方向并成一行，工具名 + 标题 + 细节在下；避免三行零碎堆叠。 */
+	.policy-event { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+	.policy-event time { grid-column: 1; }
+	.policy-event em { grid-column: 2; grid-row: 1; justify-self: end; }
+	.policy-event-kind { grid-column: 1 / -1; grid-row: 2; }
+	.policy-event > div { grid-column: 1 / -1; grid-row: 3; }
+}

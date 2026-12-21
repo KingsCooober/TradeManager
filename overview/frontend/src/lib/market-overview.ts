@@ -1,6 +1,9 @@
 export type MarketOverviewView =
 	| 'pulse'
 	| 'core-indexes'
+	| 'index-valuation'
+	| 'macro-liquidity'
+	| 'policy-signal'
 	| 'sector-flow'
 	| 'national-team'
 	| 'industry-momentum'
@@ -36,6 +39,9 @@ export const marketOverviewGroups: MarketOverviewGroup[] = [
 		modules: [
 			{ id: 'pulse', name: '新闻快讯', description: '市场新闻、题材与数据源状态', status: 'ready' },
 			{ id: 'core-indexes', name: '市场核心指数', description: '全球核心指数（A/H/日韩/美欧等）走势与强弱', status: 'ready' },
+			{ id: 'index-valuation', name: '估值 / 股债差', description: '核心指数 PE、PB、股息率与 10 年期国债的股债差', status: 'ready' },
+			{ id: 'macro-liquidity', name: '资金面', description: 'M0/M1/M2、人民币贷款、LPR 与巴菲特指数', status: 'ready' },
+			{ id: 'policy-signal', name: '政策风向标', description: '降准与 LPR 调整时间线、CPI/PPI/PMI/GDP 读数', status: 'ready' },
 		],
 	},
 	{
@@ -80,4 +86,3 @@ export function findMarketOverviewModule(view: MarketOverviewView): MarketOvervi
 	return marketOverviewGroups.flatMap((group) => group.modules).find((module) => module.id === view)
 		|| marketOverviewGroups[0].modules[0];
 }
-

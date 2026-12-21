@@ -158,6 +158,22 @@ type MarketOverviewProvider interface {
 	MarketReports(ctx context.Context, kind string, query string, symbol string, industry string, limit int) ([]foundation.MarketResearchItem, foundation.SourceMeta, error)
 }
 
+// IndexValuationProvider 是「估值 / 股债差」页面需要的最小能力。
+// 单独抽一个接口，避免为了这一个面板改动 MarketOverviewProvider 的九个方法。
+type IndexValuationProvider interface {
+	Board(ctx context.Context) (foundation.IndexValuationBoard, foundation.SourceMeta, error)
+}
+
+// LiquidityProvider 是「资金面」面板（L2）需要的最小能力。
+type LiquidityProvider interface {
+	Board(ctx context.Context) (foundation.MarketLiquidityBoard, foundation.SourceMeta, error)
+}
+
+// PolicySignalProvider 是「政策风向标」面板（L3）需要的最小能力。
+type PolicySignalProvider interface {
+	Board(ctx context.Context) (foundation.PolicySignalBoard, foundation.SourceMeta, error)
+}
+
 // SectorFlowProvider 是行情总览之上的可选举能力：板块（概念/行业）资金流榜单、分时资金与分时价格序列。
 type SectorFlowProvider interface {
 	SectorFlowRanking(ctx context.Context, dimension string, limit int) ([]foundation.SectorFlowRank, foundation.SourceMeta, error)
@@ -206,6 +222,9 @@ type Config struct {
 	HotStocks                HotStockProvider
 	FuturesPosition          FuturesPositionProvider
 	MarketOverview           MarketOverviewProvider
+	IndexValuation           IndexValuationProvider
+	Liquidity                LiquidityProvider
+	PolicySignal             PolicySignalProvider
 	Inflection               InflectionEvaluator
 	PortfolioDBPath          string
 	StockResearchDBPath      string

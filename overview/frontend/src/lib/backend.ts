@@ -506,6 +506,137 @@ export type MarketMarginPoint = {
 	meta: SourceMeta;
 };
 
+export type IndexValuationPoint = {
+	date: string;
+	pe?: number;
+	dividend_yield?: number;
+	bond_yield?: number;
+	spread?: number;
+};
+
+export type IndexValuationItem = {
+	code: string;
+	name: string;
+	region?: string;
+	style?: string;
+	trade_date?: string;
+	eva_type?: string;
+	pe?: number;
+	pb?: number;
+	pe_percentile?: number;
+	pb_percentile?: number;
+	dividend_yield?: number;
+	roe?: number;
+	/** 与估值日对齐的 10 年期国债收益率（百分点）。 */
+	bond_yield?: number;
+	/** 股债差 = 股息率 − 10 年期国债收益率（百分点）。 */
+	spread?: number;
+	/** 股债差在自身历史中的分位（0-100，越高代表股票相对债券越便宜）。 */
+	spread_percentile?: number;
+	/** 历史股债差为恒定派息率近似值，前端需如实标注。 */
+	spread_approximate?: boolean;
+	/** 书里给出的历史大底 PE 区间（参考线），书里没给的指数为空。 */
+	book_pe_low?: number;
+	book_pe_high?: number;
+	series?: IndexValuationPoint[];
+};
+
+export type IndexValuationBoard = {
+	bond_yield?: number;
+	bond_yield_date?: string;
+	report_date?: string;
+	items: IndexValuationItem[];
+	meta: SourceMeta;
+};
+
+export type MoneySupplyPoint = {
+	month: string;
+	m2?: number;
+	m2_yoy?: number;
+	m1?: number;
+	m1_yoy?: number;
+	m0?: number;
+	m0_yoy?: number;
+};
+
+export type RMBLoanPoint = {
+	month: string;
+	amount?: number;
+	yoy?: number;
+	sequential?: number;
+	accumulate?: number;
+};
+
+export type LPRPoint = {
+	date: string;
+	one_year?: number;
+	five_year?: number;
+	benchmark_one_year?: number;
+	benchmark_five_year?: number;
+};
+
+export type BuffettPoint = {
+	month: string;
+	cap?: number;
+	gdp?: number;
+	ratio?: number;
+};
+
+export type BuffettIndicator = {
+	cap?: number;
+	gdp_ttm?: number;
+	ratio?: number;
+	cap_month?: string;
+	gdp_quarter?: string;
+	percentile?: number;
+	caution_at?: number;
+	very_caution_at?: number;
+	extreme_at?: number;
+	series?: BuffettPoint[];
+};
+
+export type MarketLiquidityBoard = {
+	money_supply?: MoneySupplyPoint[];
+	loans?: RMBLoanPoint[];
+	lpr?: LPRPoint[];
+	buffett?: BuffettIndicator;
+	meta: SourceMeta;
+};
+
+export type PolicyEvent = {
+	date: string;
+	effective_date?: string;
+	kind: 'rrr' | 'lpr';
+	direction: 'easing' | 'tightening' | 'neutral';
+	title: string;
+	detail?: string;
+	change?: number;
+};
+
+export type PolicyCounts = {
+	window_start?: string;
+	reserve_cuts: number;
+	reserve_raises: number;
+	lpr_cuts: number;
+	lpr_raises: number;
+};
+
+export type GDPQuarter = { date: string; label: string; amount?: number; yoy?: number };
+export type CPIReading = { month: string; yoy?: number; mom?: number };
+export type PPIReading = { month: string; yoy?: number };
+export type PMIReading = { month: string; manufacturing?: number; non_manufacturing?: number };
+
+export type PolicySignalBoard = {
+	events?: PolicyEvent[];
+	gdp?: GDPQuarter[];
+	cpi?: CPIReading[];
+	ppi?: PPIReading[];
+	pmi?: PMIReading[];
+	lpr?: LPRPoint[];
+	counts: PolicyCounts;
+	meta: SourceMeta;
+};
+
 export type MarketFuturesPositionRow = {
 	trade_date: string;
 	long_position: number;

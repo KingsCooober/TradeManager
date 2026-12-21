@@ -1,0 +1,73 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { PolicySignalBoard, SourceMeta } from '../../lib/backend';
+import { PolicySignalView } from './PolicySignalView';
+
+const meta: SourceMeta = { source: 'eastmoney:policy', fetched_at: '2026-12-21T18:32:17+08:00', latency_ms: 280, stale: false, trade_date: '2026-12-21' };
+
+function board(): PolicySignalBoard {
+	return {
+		events: [
+			{ date: '2025-05-20', kind: 'lpr', direction: 'easing', title: '一年期 LPR 下调 10 个基点', detail: '3.1% → 3%', change: -0.1 },
+			{ date: '2025-05-15', effective_date: '2025-05-15', kind: 'rrr', direction: 'easing', title: '降准 0.5 个百分点', detail: '大型机构 9.5% → 9%', change: -0.5 },
+		],
+		cpi: [
+			{ month: '2026-10', yoy: 0.7, mom: 0 },
+			{ month: '2026-11', yoy: 0.6, mom: -0.2 },
+		],
+		ppi: [
+			{ month: '2026-10', yoy: 5.7 },
+			{ month: '2026-11', yoy: 5.3 },
+		],
+		pmi: [
+			{ month: '2026-10', manufacturing: 49.3, non_manufacturing: 49.7 },
+			{ month: '2026-11', manufacturing: 49.4, non_manufacturing: 49.7 },
+		],
+		gdp: [
+			{ date: '2026-06', label: '2026年第1-2季度', yoy: 4.7 },
+			{ date: '2026-09', label: '2026年第1-3季度', yoy: 4.6 },
+		],
+		lpr: [
+			{ date: '2026-11-20', one_year: 3, five_year: 3.5 },
+			{ date: '2026-12-21', one_year: 3, five_year: 3.5 },
+		],
+		counts: { window_start: '2025-12-21', reserve_cuts: 0, reserve_raises: 0, lpr_cuts: 0, lpr_raises: 0 },
+		meta,
+	};
+}
+
+describe('PolicySignalView', () => {
+	it('renders the policy timeline with real events only', () => {
+		const markup = renderToStaticMarkup(<PolicySignalView board={board()} meta={meta} />);
+		for (const text of ['政策事件时间线', '2025-05-20', '一年期 LPR 下调 10 个基点', '3.1% → 3%', '降准 0.5 个百分点', '存款准备金率', '贷款市场报价利率', '宽松']) {
+			expect(markup).toContain(text);
+		}
+		expect(markup).toContain('不是评级或预测');
+	});
+
+	it('reports the 12-month policy counts and the flat stance honestly', () => {
+		const markup = renderToStaticMarkup(<PolicySignalView board={board()} meta={meta} />);
+		expect(markup).toContain('无明显变化');
+		expect(markup).toContain('2025-12-21');
+		expect(markup).toContain('降准 0 次');
+		expect(markup).toContain('LPR 下调 0 次');
+		expect(markup).toContain('最近一次政策变动');
+		expect(markup).toContain('2025-05-20');
+	});
+
+	it('shows macro readings with the PMI threshold labelled', () => {
+		const markup = renderToStaticMarkup(<PolicySignalView board={board()} meta={meta} />);
+		for (const text of ['+0.6% / +5.3%', '49.4', '49.7', '+4.6%', '在荣枯线 50 下方', '2026年第1-3季度', '居民消费价格总水平同比', '工业生产者出厂价格指数同比', '季度 GDP 同比']) {
+			expect(markup).toContain(text);
+		}
+		expect(markup).toContain('不生成结论');
+	});
+
+	it('renders an explicit empty state when nothing is available', () => {
+		const empty: PolicySignalBoard = { counts: { window_start: '', reserve_cuts: 0, reserve_raises: 0, lpr_cuts: 0, lpr_raises: 0 }, meta };
+		const markup = renderToStaticMarkup(<PolicySignalView board={empty} meta={meta} />);
+		expect(markup).toContain('暂无政策与宏观数据');
+		const loading = renderToStaticMarkup(<PolicySignalView board={null} meta={null} />);
+		expect(loading).not.toContain('政策事件时间线');
+	});
+});
