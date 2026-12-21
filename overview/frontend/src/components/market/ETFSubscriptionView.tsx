@@ -6,6 +6,7 @@ import { subscriptionChartPoints, subscriptionWindowNet, subscriptionTrialStatus
 import { ModuleState } from './MarketDataViews';
 import { ETFSubscriptionChart } from './ETFSubscriptionChart';
 import { loadETFSubscriptionSnapshot, readETFSubscriptionSnapshot, type ETFSubscriptionPayload } from '../../lib/etf-subscription-cache';
+import { NationalTeamHolderPanel } from './NationalTeamHolderPanel';
 import './national-team-etf.css';
 
 type Props = { config: BackendConfig | null; refreshKey: number };
@@ -105,6 +106,7 @@ export function ETFSubscriptionView({ config, refreshKey }: Props) {
 
    </>}
   </ModuleState>
+    <NationalTeamHolderPanel config={config} refreshKey={refreshKey} />
  </div>;
 }
 function tone(value: number | null | undefined) { return value == null || value === 0 ? 'flat' : value > 0 ? 'up' : 'down'; }

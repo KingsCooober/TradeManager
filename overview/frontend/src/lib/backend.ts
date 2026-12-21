@@ -637,6 +637,50 @@ export type PolicySignalBoard = {
 	meta: SourceMeta;
 };
 
+export type ETFHolderRow = {
+	serial: number;
+	name: string;
+	shares: number;
+	percent: number;
+	/** 本基金联接基金（排在序号 11，年报附注：前十名持有人为除联接基金之外的）。 */
+	feeder?: boolean;
+	kind?: 'huijin' | 'huijin_plan' | string;
+	amount?: number;
+};
+
+export type ETFHolderItem = {
+	code: string;
+	name: string;
+	index: string;
+	exchange: string;
+	report_date: string;
+	report_title?: string;
+	announcement_date?: string;
+	art_code?: string;
+	nav: number;
+	total_shares: number;
+	top10: ETFHolderRow[];
+	huijin_shares: number;
+	huijin_plan_shares: number;
+	huijin_total_shares: number;
+	huijin_amount?: number;
+	huijin_percent?: number;
+	huijin_present: boolean;
+};
+
+export type ETFHolderDashboard = {
+	report_period: string;
+	generated_at?: string;
+	source_name?: string;
+	note?: string;
+	pool_size: number;
+	huijin_present_count: number;
+	huijin_total_shares: number;
+	huijin_total_amount: number;
+	items: ETFHolderItem[];
+	meta: SourceMeta;
+};
+
 export type MarketFuturesPositionRow = {
 	trade_date: string;
 	long_position: number;

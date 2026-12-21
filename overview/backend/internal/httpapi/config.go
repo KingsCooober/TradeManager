@@ -237,6 +237,7 @@ type Config struct {
 	HongKongKLine       HongKongKLineProvider
 	HongKongFinancials  HongKongFinancialProvider
 	ETFSubscriptions    ETFSubscriptionProvider
+	ETFHolders          ETFHolderProvider
 	// ThemeLibraryDBPath 是独立的开盘啦题材库参考数据；服务器首次启动时用内嵌快照填充。
 	ThemeLibraryDBPath string
 	ThemeLibraryStore  *themelibrary.Store

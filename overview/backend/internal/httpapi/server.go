@@ -21,6 +21,7 @@ import (
 	"easy-stock/backend/internal/marketemotion"
 	"easy-stock/backend/internal/methodology"
 	"easy-stock/backend/internal/monitor"
+	"easy-stock/backend/internal/nationalteam"
 	"easy-stock/backend/internal/notification"
 	"easy-stock/backend/internal/portfolioinspection"
 	"easy-stock/backend/internal/portfoliooptimization"
@@ -71,6 +72,8 @@ type Server struct {
 	marketKLine              KLineProvider
 	hongKongFinancials       HongKongFinancialProvider
 	etfSubscriptions         ETFSubscriptionProvider
+	etfHolders               ETFHolderProvider
+	holderSnapshots          *marketOverviewCache
 	portfolioFX              portfolioFXRates
 	newsProvider             NewsProvider
 	stockNewsSearch          StockNewsSearchProvider
@@ -211,6 +214,10 @@ func NewServer(config any) *Server {
 	}
 	if cfg.ETFSubscriptions == nil {
 		cfg.ETFSubscriptions = eastMoneyClient
+	}
+	if cfg.ETFHolders == nil {
+		// 年报前十名持有人是内嵌快照（每年 3–4 月披露），不联网实时抓 PDF。
+		cfg.ETFHolders = nationalteam.HoldersProvider{}
 	}
 	if cfg.News == nil {
 		if cfg.StockNews == nil {
@@ -420,6 +427,8 @@ func NewServer(config any) *Server {
 		marketKLine:              newMarketKLineChain(cfg.HongKongKLine, aStockBars),
 		hongKongFinancials:       cfg.HongKongFinancials,
 		etfSubscriptions:         cfg.ETFSubscriptions,
+		etfHolders:               cfg.ETFHolders,
+		holderSnapshots:          newMarketOverviewCache(6 * time.Hour),
 		newsProvider:             cfg.News,
 		stockNewsSearch:          cfg.StockNews,
 		sectorMap:                cfg.SectorMap,
@@ -764,6 +773,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/market/news", s.news)
 	s.mux.HandleFunc("GET /api/v1/market/indexes", s.marketIndexesHandler)
 	s.mux.HandleFunc("GET /api/v1/market/national-team-etfs/subscriptions", s.etfSubscriptionsHandler)
+	s.mux.HandleFunc("GET /api/v1/market/national-team-etfs/holders", s.etfHoldersHandler)
 	s.mux.HandleFunc("GET /api/v1/market/index-series", s.marketIndexSeriesHandler)
 	s.mux.HandleFunc("GET /api/v1/market/index-valuation", s.marketIndexValuationHandler)
 	s.mux.HandleFunc("GET /api/v1/market/liquidity", s.marketLiquidityHandler)

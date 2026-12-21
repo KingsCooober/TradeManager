@@ -40,6 +40,10 @@
   服务器上的 `hermes-runtime/`（约 300MB）与 `hermes-src/` 是 easy-stock 依赖的
   Hermes 运行时与 editable 源码，**是生产资产且被 .gitignore 排除，不得清理**。
 - 测试：`go vet ./...` + `go test ./internal/...`（网络依赖用 `GOPROXY=https://goproxy.cn,direct`）。
+- `internal/nationalteam/holders_seed.json` 是**内嵌年报快照**（22 只宽基 ETF 年报 §9.2 前十名持有人），
+  由 `scripts/build-etf-holders-snapshot.py` 生成（需要 `pypdf`）。它每年 3–4 月才变，运行时**不联网、
+  不解析 PDF**；要更新就重跑脚本再提交。汇金系归类与金额换算在 Go 里做（`holders.go`），别写回 JSON。
+  年报只披露前十名：`huijin_present=false` 的 ETF 是「未进前十」，不是 0。
 
 ## 后端文档
 

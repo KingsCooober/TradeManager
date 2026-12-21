@@ -112,6 +112,26 @@ If EastMoney `push2` closes the constituent connection, the node falls back to `
 | Juyangongshe | `app.jiuyangongshe.com` | Investment calendar. |
 | CNInfo IRM | `irm.cninfo.com.cn` | Investor interaction answers. |
 
+## 国家队 ETF 年报持有人（汇金持仓）
+
+- 来源：22 只宽基 ETF 的**年度报告 §9.2「期末上市基金前十名持有人」**，经
+  `scripts/build-etf-holders-snapshot.py` 抓取并解析，生成 `internal/nationalteam/holders_seed.json`
+  后 `go:embed` 进二进制。运行时**不联网**，每年 3–4 月年报季重跑脚本更新。
+- 上游链路：`api.fund.eastmoney.com/f10/JJGG?type=3` 找最新年度报告 → `pdf.dfcfw.com/pdf/H2_{art}_1.pdf`
+  下 PDF（用 `pypdf` 抽取文本；PDF 尾部若在 `%%EOF` 之后还残留字节需先截断）→ 解析 §9.2 表格，
+  并从 §3.1 / §7 取期末份额净值（`nav`）与期末份额总额。
+- 头部字段：序号、持有人名称、持有份额（份）、占上市总份额比例（%）。另按年报附注把
+  **本基金联接基金**（单独排在第 11 行）标 `feeder`，它**不属于前十名**，不计入汇金或前十合计。
+- 汇金系归类（go 侧 `holderKind`，只在名称命中时成立）：
+  `中央汇金投资有限责任公司` / `中央汇金资产管理有限责任公司` → `huijin`；
+  名称含「汇金」且含「单一资产管理计划 / 资管单一 / 汇金资管」→ `huijin_plan`。
+  证金、诚通、诚旸等有国资背景但不同属汇金，不算进来。
+- 金额换算：`shares × nav`，是**报告期末时点市值**，不是买入成本；`huijin_percent` =
+  汇金系份额 ÷ 期末总份额。
+- **口径限制**：年报只披露前十名持有人，掉出前十就看不到；所以对 `huijin_present=false`
+  的 ETF 只能写「未进前十 / 未出现在前十大」，**不能写成 0**；全池合计也只代表「至少这么多」。
+  中期报告没有这张表（§8 只有机构/个人汇总），所以最新可对比时点是上一年 12-31。
+
 ## Source Reliability Rules
 
 - A provider must expose normal unit tests with mocked upstream responses.

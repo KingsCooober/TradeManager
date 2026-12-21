@@ -29,6 +29,8 @@ WebSocket 可以通过 query 传 token：
 | `GET` | `/api/v1/market/index-valuation` | 核心指数 PE / PB / 股息率快照 + 10 年期国债收益率，自动算出股债差与各自历史分位（蛋卷估值 + 东财中债报表；20 分钟缓存，与 45 秒行情快照缓存分开）。 |
 | `GET` | `/api/v1/market/liquidity` | 资金面（L2）：M0/M1/M2 余额与同比、人民币贷款当月/累计新增、LPR 报价、巴菲特指数（沪深总市值 ÷ TTM 名义 GDP）及历史分位（东财宏观报表；30 分钟缓存）。 |
 | `GET` | `/api/v1/market/policy-signal` | 政策风向标（L3）：降准与 LPR 调整事件时间线、近 12 个月宽松/收紧次数、CPI/PPI/PMI/GDP 月度与季度读数（东财宏观报表；30 分钟缓存）。 |
+| `GET` | `/api/v1/market/national-team-etfs/subscriptions` | 宽基 ETF 净申购与份额核验（22 只，逐日公开快照 + 交易所核验）。 |
+| `GET` | `/api/v1/market/national-team-etfs/holders` | 国家队 ETF 年报持有人：22 只宽基 ETF 年报 §9.2「期末上市基金前十名持有人」的汇金系（两家汇金公司 + 汇金单一资管计划）份额、占比、按期末份额净值折算的市值。**内嵌快照、不联网**，年报口径（每年 3–4 月披露）；6 小时缓存。只披露前十大，未上榜不等于 0。 |
 | `GET` | `/api/v1/market/news?source=cls&limit=20` | Market news. Current implementation supports `cls`. |
 | `GET` | `/api/v1/stocks/directory` | Cached A-share stock names and codes for local fuzzy search. |
 | `GET` | `/api/v1/stocks/hot-ranks` | Deduplicated union of the Tonghuashun and EastMoney A-share hot-stock Top 100 lists, including each source rank. |
