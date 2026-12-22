@@ -17,6 +17,8 @@
 	--down-soft: rgba(100, 215, 170, .12);
 	--amber: #edc36e;
 	--purple: #c2a5f5;
+	--star: #f4c542;
+	--star-soft: rgba(244, 197, 66, 0.16);
 
 	--theme-text: var(--text);
 	--theme-muted: var(--muted);

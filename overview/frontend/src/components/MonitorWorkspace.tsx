@@ -26,6 +26,7 @@ import { confirmDialog } from './ConfirmDialog';
 import { watchCodeOf } from '../lib/watchlist-registry';
 import { monitorLiveBus, useLiveQuoteVersion, useLiveStreamStatus, liveStatusLabel, selectMonitorQuoteValue } from '../lib/monitorLiveBus';
 import { LivePriceCell, LivePriceText } from './LivePriceCell';
+import { StockPeekProvider, useStockPeek } from './market/StockKLineModal';
 import './monitor-table.css';
 import './monitor.css';
 
@@ -183,7 +184,7 @@ export function MonitorWorkspace({ config, refreshKey, onOpenMarketIndexes }: { 
 			{tab === 'abnormal' && <AbnormalTab config={config} />}
 			{tab === 'radar' && <RadarTab config={config} onOpenMarketIndexes={onOpenMarketIndexes} />}
 			{tab === 'events' && <EventsTab config={config} refreshKey={refreshKey} />}
-			{tab === 'watch' && <WatchTab config={config} refreshKey={refreshKey} reloadTick={watchTick} onOpenRadar={() => setTab('radar')} onOpenRules={() => setTab('events')} />}
+			{tab === 'watch' && <StockPeekProvider config={config}><WatchTab config={config} refreshKey={refreshKey} reloadTick={watchTick} onOpenRadar={() => setTab('radar')} onOpenRules={() => setTab('events')} /></StockPeekProvider>}
 		</section>
 	);
 }
@@ -2695,6 +2696,8 @@ function WatchTab({ config, refreshKey, reloadTick, onOpenRadar, onOpenRules }: 
 	const [fundLoading, setFundLoading] = useState(false);
 	const [fundError, setFundError] = useState('');
 	const [fundRefresh, setFundRefresh] = useState(0);
+	// 关注仓整页被 StockPeekProvider 包住，点标的名称复用「近两年日 K」弹窗。
+	const openStock = useStockPeek();
 	const fundSymbols = useMemo(() => [...new Set(items.map((item) => item.symbol))].sort().join(','), [items]);
 	const fundIndex = useMemo(() => new Map(funds.data.map((item) => [watchCodeOf(item.symbol || item.code), item])), [funds.data]);
 	const fundColumns = [
@@ -2943,15 +2946,17 @@ function WatchTab({ config, refreshKey, reloadTick, onOpenRadar, onOpenRules }: 
 									<Fragment key={item.symbol}>
 									<tr className={`monitor-watch-flow-row${editingRow ? ' expanded' : ''}`} data-tt-row-id={item.symbol} data-symbol={item.symbol} data-name={item.name || ''} data-stock-context="watchlist" onClick={() => toggleNote(item)}>
 										<td className="trading-symbol-cell">
-											<button type="button" className="trading-symbol-stack monitor-watch-expand" aria-expanded={editingRow} aria-controls={detailID} aria-label={`${editingRow ? '收起' : '展开'}${item.name || item.symbol}的备注`} disabled={busy} onClick={(event) => { event.stopPropagation(); toggleNote(item); }}>
-												<span className="trading-symbol-seq">{index + 1}</span>
+											<span className="trading-symbol-stack monitor-watch-symbol">
+												<button type="button" className="monitor-watch-expand" aria-expanded={editingRow} aria-controls={detailID} aria-label={`${editingRow ? '收起' : '展开'}${item.name || item.symbol}的备注`} disabled={busy} onClick={(event) => { event.stopPropagation(); toggleNote(item); }}>
+													<span className="trading-symbol-seq">{index + 1}</span>
+												</button>
 												<span className="trading-symbol-body">
 													<span className="trading-symbol-line">
-														<span className="trading-symbol-name">{item.name || item.symbol}</span>
+														<button type="button" className="trading-symbol-name monitor-watch-name" title={`查看 ${item.name || item.symbol} 近两年走势`} onClick={(event) => { event.stopPropagation(); openStock(item.symbol, item.name); }}>{item.name || item.symbol}</button>
 													</span>
 													<span className="trading-symbol-code">{item.symbol}</span>
 												</span>
-											</button>
+											</span>
 										</td>
 										<LivePriceCell symbol={item.symbol} kind="price" fallback={item.have_quote ? item.last : available('price') ? flow?.price : undefined} />
 										<LivePriceCell symbol={item.symbol} kind="change" fallback={item.change_percent ?? (available('change_percent') ? flow?.change_percent : undefined)} />

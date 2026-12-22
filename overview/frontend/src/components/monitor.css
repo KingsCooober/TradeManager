@@ -2571,6 +2571,8 @@
 }
 
 .monitor-watch-expand {
+	display: inline-flex;
+	align-items: center;
 	padding: 0;
 	border: 0;
 	background: transparent;
@@ -2583,6 +2585,36 @@
 	outline: 2px solid var(--blue);
 	outline-offset: 4px;
 	border-radius: 4px;
+}
+
+/* 关注仓标的列：序号是「展开备注」按钮，名称是「查看近两年走势」按钮——
+   两个入口各自独立，整行点击仍是展开备注，点名称不会误触备注编辑。 */
+.trading-table-wrap .monitor-watch-table .monitor-watch-expand:hover .trading-symbol-seq,
+.trading-table-wrap .monitor-watch-table .monitor-watch-expand:focus-visible .trading-symbol-seq {
+	border-color: var(--theme-blue-line);
+	color: var(--theme-blue);
+}
+
+.trading-table-wrap .monitor-watch-table .monitor-watch-name {
+	padding: 0;
+	border: 0;
+	background: none;
+	font-family: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.trading-table-wrap .monitor-watch-table .monitor-watch-name:hover,
+.trading-table-wrap .monitor-watch-table .monitor-watch-name:focus-visible {
+	color: var(--theme-blue, #2476d2);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	outline: none;
+}
+
+.trading-table-wrap .monitor-watch-table .monitor-watch-name:focus-visible {
+	border-radius: 3px;
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-blue) 30%, transparent);
 }
 
 .monitor-watch-note-editor {

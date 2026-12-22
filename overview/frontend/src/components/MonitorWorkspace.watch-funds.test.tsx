@@ -56,3 +56,15 @@ it('matches a code-only response while keeping unavailable fields distinct from 
 	expect(container.querySelector('[data-flow-field="retail_net_inflow"]')?.textContent).toBe('--');
 	expect(container.querySelector('[data-flow-field="net_inflow"]')?.textContent).toBe('--');
 });
+
+it('opens the stock K-line peek dialog when clicking a watchlist name, without expanding the note editor', async () => {
+	const { container } = render(<MonitorWorkspace config={config} refreshKey={0} onOpenMarketIndexes={() => {}} />);
+	fireEvent.click(screen.getByRole('button', { name: '关注仓' }));
+	await screen.findByText('-256.6万');
+	const name = screen.getByRole('button', { name: '慧智微' });
+	fireEvent.click(name);
+	const dialog = await screen.findByRole('dialog', { name: '慧智微 近两年日线走势' });
+	expect(dialog.textContent).toContain('688512');
+	// 名称点击只弹走势，不应误触整行「展开备注」。
+	expect(container.querySelector('.monitor-watch-note-editor')).toBeNull();
+});

@@ -722,11 +722,12 @@
 	outline-offset: 1px;
 }
 
-/* 关注按钮在卡片内缩到最小号，已在关注仓时收敛成静态标记。 */
+/* 关注星标在卡片内缩到最小号，与卡片内容左对齐。 */
 .theme-library-stock-card .watch-button {
 	margin: 2px 0 0 2px;
-	padding: 1px 6px;
-	font-size: 10px;
+	width: 20px;
+	height: 20px;
+	border-radius: 6px;
 }
 
 .theme-library-stock-card strong {

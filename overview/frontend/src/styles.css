@@ -22,6 +22,9 @@
 	--down-soft: rgba(20, 134, 95, 0.09);
 	--amber: #b9770e;
 	--purple: #7651c9;
+	/* 关注星标：未关注是灰描边，已关注是填充黄（与监控中心「关注仓」页签同一颗星）。 */
+	--star: #f0a800;
+	--star-soft: rgba(240, 168, 0, 0.14);
 }
 
 /* Light theme aliases. theme.css only overrides these under [data-theme="dark"],
@@ -3145,8 +3148,7 @@ a:focus-visible {
 .limit-billboard-button:focus-visible { border-color: var(--theme-blue-line, #2476d2); background: var(--theme-blue-soft, #e4f0ff); color: var(--theme-blue, #0d4f94); outline: none; }
 .limit-billboard-button.compact { justify-self: end; padding: 2px 8px; font-size: var(--fs-desc); }
 
-/* 连板卡片的操作区：关注 + 龙虎榜并排，右侧收口。
-   关注是主操作（把票收进自己的池子），所以用实心描边、比龙虎榜更显眼一档。 */
+/* 连板卡片的操作区：关注星标 + 龙虎榜并排，右侧收口。 */
 .limit-stock-actions {
 	display: flex;
 	align-items: center;
@@ -3158,84 +3160,49 @@ a:focus-visible {
 	justify-self: end;
 }
 
-.limit-watch-button {
-	display: inline-flex;
-	align-items: center;
-	flex: 0 0 auto;
-	gap: 3px;
-	padding: 3px 9px;
-	border: 1px solid var(--theme-blue, #175ea9);
-	border-radius: 999px;
-	background: var(--theme-blue, #175ea9);
-	color: #fff;
-	font-size: var(--fs-caption);
-	font-weight: 700;
-	line-height: var(--lh-metric);
-	cursor: pointer;
-	transition: background .12s ease, border-color .12s ease, opacity .12s ease;
-}
-
-.limit-watch-button:hover,
-.limit-watch-button:focus-visible {
-	background: var(--theme-blue-solid, #0d4f94);
-	border-color: var(--theme-blue-solid, #0d4f94);
-	outline: none;
-}
-
-.limit-watch-button:active { opacity: .85; }
-
-/* 已在关注仓：按钮收敛成静态标记，避免同一只票「卡片能加、右键却是删除」。 */
-.limit-watch-button.is-watched {
-	border-color: var(--line);
-	background: var(--surface-2, #eef3f8);
-	color: var(--muted);
-	font-weight: 600;
-	cursor: default;
-}
-
-.limit-watch-button.compact { padding: 2px 7px; font-size: var(--fs-desc); }
-
-/* 通用「关注」按钮（个股走势弹窗 / 题材雷达 / 龙虎榜 / 资金流 / 个股分析）：
- * 与连板梯队的 .limit-watch-button 同一套视觉，写在通用类上方便跨页面复用。 */
+/* 通用「关注」星标（个股走势弹窗 / 题材雷达 / 龙虎榜 / 资金流 / 个股分析 / 连板梯队）：
+ * 与监控中心「关注仓」页签同一颗五角星——未关注是空心灰星，已关注是填充黄星，
+ * 再点一次即取消关注。只放图标不带文字，表格里不占宽度。 */
 .watch-button {
 	display: inline-flex;
 	align-items: center;
+	justify-content: center;
 	flex: 0 0 auto;
-	gap: 3px;
-	padding: 3px 9px;
-	border: 1px solid var(--theme-blue, #175ea9);
-	border-radius: 999px;
-	background: var(--theme-blue, #175ea9);
-	color: #fff;
-	font-size: var(--fs-caption);
-	font-weight: 700;
-	line-height: var(--lh-metric);
-	white-space: nowrap;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--muted);
+	line-height: 0;
 	cursor: pointer;
-	transition: background .12s ease, border-color .12s ease, opacity .12s ease;
+	transition: background .12s ease, border-color .12s ease, color .12s ease, opacity .12s ease, transform .12s ease;
 }
 
 .watch-button:hover:not(:disabled),
 .watch-button:focus-visible {
-	background: var(--theme-blue-solid, #0d4f94);
-	border-color: var(--theme-blue-solid, #0d4f94);
+	border-color: var(--theme-amber-line, #e6c3a0);
+	background: var(--star-soft, rgba(240, 168, 0, .14));
+	color: var(--star, #f0a800);
 	outline: none;
 }
 
-.watch-button:active:not(:disabled) { opacity: .85; }
+.watch-button:active:not(:disabled) { transform: scale(.92); }
 
-.watch-button:disabled { cursor: default; opacity: .7; }
+.watch-button:disabled { cursor: default; opacity: .55; }
 
-/* 已在关注仓：收敛成静态标记，避免同一只票「这里能加、右键却是删除」。 */
-.watch-button.is-watched {
-	border-color: var(--line);
-	background: var(--surface-2, #eef3f8);
-	color: var(--muted);
-	font-weight: 600;
-	cursor: default;
+/* 已在关注仓：填充黄星，鼠标悬停提示「点击取消关注」。 */
+.watch-button.is-watched { color: var(--star, #f0a800); }
+
+.watch-button.is-watched:hover:not(:disabled),
+.watch-button.is-watched:focus-visible {
+	border-color: var(--theme-amber-line, #e6c3a0);
+	background: var(--star-soft, rgba(240, 168, 0, .14));
+	color: var(--star, #f0a800);
 }
 
-.watch-button.compact { padding: 2px 7px; font-size: var(--fs-desc); }
+.watch-button.compact { width: 22px; height: 22px; border-radius: 6px; }
 
 /* 个股走势弹窗头部：标题 + 关注 + 报价 + 关闭 */
 .stock-peek-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; }
