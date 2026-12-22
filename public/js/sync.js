@@ -107,6 +107,52 @@ try {
   if (storedSyncTime) lastSyncTime = parseInt(storedSyncTime) || null;
 } catch(e) {}
 
+// 服务端数据版本号：上次成功 pull 时 GET /api/sync/:userId 返回的 version。
+// 自动同步轮询带上它（?since=），服务端数据没变就回 304，省掉整份 JSON 下载。
+let _serverVersion = null;
+let _serverVersionUser = null;
+
+function _versionKey(userId) {
+  return 'sync_server_version::' + String(userId || '');
+}
+
+function _loadServerVersion(userId) {
+  if (_serverVersionUser === String(userId)) return _serverVersion;
+  var v = null;
+  try { v = localStorage.getItem(_versionKey(userId)) || null; } catch (e) {}
+  _serverVersion = v;
+  _serverVersionUser = String(userId);
+  return v;
+}
+
+function _saveServerVersion(userId, version) {
+  _serverVersion = version || null;
+  _serverVersionUser = String(userId);
+  try {
+    if (version) localStorage.setItem(_versionKey(userId), String(version));
+    else localStorage.removeItem(_versionKey(userId));
+  } catch (e) {}
+}
+
+// 清掉当前用户的版本缓存（清空服务器数据 / 清空交易 / 清空资金后调用）
+function _invalidateServerVersion() {
+  var u = getCurrentUser();
+  if (u) _saveServerVersion(u.id, null);
+  else { _serverVersion = null; _serverVersionUser = null; }
+}
+
+// 该用户在本浏览器是否已经完成过一次「首轮同步」（推 + 拉）。
+// 首次同步必须先推后拉（保留旧行为：本地离线编辑不被服务端旧数据覆盖）；
+// 之后轮询只拉不推，除非本地真的有脏数据。
+function _hasBootstrapped(userId) {
+  try { return localStorage.getItem('sync_bootstrapped::' + String(userId || '')) === '1'; }
+  catch (e) { return false; }
+}
+
+function _markBootstrapped(userId) {
+  try { localStorage.setItem('sync_bootstrapped::' + String(userId || ''), '1'); } catch (e) {}
+}
+
 // 同步状态指示器状态：idle | syncing | success | error | offline
 function setSyncIndicatorState(state, message) {
   var indicator = document.getElementById('syncIndicator');
@@ -380,6 +426,22 @@ function tradeFromServerFormat(t) {
 
 // ===== 数据同步 =====
 
+// 从当前页面的 DOM 读账户参数。页面没有这些输入框（如 diary2 / backtest）时返回 null。
+// ★ 不能像以前那样「读不到就用默认值」——那会把服务器上的真实设置覆盖成 100000/1/1000/0.03。
+function readSettingsFromDom() {
+  var initEl = document.getElementById('initCapital');
+  var riskEl = document.getElementById('riskPct');
+  var maxEl = document.getElementById('maxRisk');
+  var feeEl = document.getElementById('feeRate');
+  if (!initEl || !riskEl || !maxEl || !feeEl) return null;
+  return {
+    initCapital: parseFloat(initEl.value) || 100000,
+    riskPct: parseFloat(riskEl.value) || 1,
+    maxRisk: parseFloat(maxEl.value) || 1000,
+    feeRate: parseFloat(feeEl.value) || 0.03
+  };
+}
+
 async function syncToServer() {
   const user = getCurrentUser();
   if (!user) {
@@ -405,26 +467,27 @@ async function syncToServer() {
       date: w.date || ''
     }));
     
-    // 获取设置
-    const settings = {
-      initCapital: parseFloat(document.getElementById('initCapital')?.value) || 100000,
-      riskPct: parseFloat(document.getElementById('riskPct')?.value) || 1,
-      maxRisk: parseFloat(document.getElementById('maxRisk')?.value) || 1000,
-      feeRate: parseFloat(document.getElementById('feeRate')?.value) || 0.03
-    };
+    // 获取设置：只在当前页面确实有这些输入框时才带 settings。
+    // ★ diary2 等页面没有 #initCapital 等元素，旧代码会拿默认值（100000/1/1000/0.03）
+    //   当作"当前设置"上传，把服务器上的真实设置覆盖掉。
+    const settings = readSettingsFromDom();
     
     const localData = {
       trades: tradesForServer,
       deposits: depositsForServer,
       withdrawals: withdrawalsForServer,
-      settings: settings,
+      settings: settings || undefined,
       // 发送待删除的记录ID
       deletedTradeIds: pendingDeletedTrades,
       deletedDepositIds: pendingDeletedDeposits,
       deletedWithdrawalIds: pendingDeletedWithdrawals
     };
     
-    console.log('上传到服务器的数据:', localData);
+    // ★ 以前这里每 5 秒 console.log 整份数据对象；DevTools 打开时还会持有引用。
+    //   只打一行摘要，够排障、不拖内存。
+    console.log('[sync] 上传摘要:', 'trades=' + localData.trades.length,
+      'deposits=' + localData.deposits.length, 'withdrawals=' + localData.withdrawals.length,
+      'settings=' + (settings ? 'yes' : 'no'));
     
     // 上传到服务器
     const res = await authFetch(`${SYNC_CONFIG.serverUrl}/api/sync/${user.id}`, {
@@ -437,6 +500,10 @@ async function syncToServer() {
       const err = await res.json();
       throw new Error(err.error);
     }
+
+    // 上传成功：服务器数据已变，清掉版本缓存，下一轮 pull 一定拿最新
+    _invalidateServerVersion();
+    _markBootstrapped(user.id);
     
     // 同步成功后清空待删除列表
     pendingDeletedTrades = [];
@@ -467,24 +534,39 @@ async function syncFromServer() {
   }
   
   try {
-    const res = await authFetch(`${SYNC_CONFIG.serverUrl}/api/sync/${user.id}`);
+    // 带上已知版本号：服务端数据没变时回 304，省掉整份数据下载与下面的整表重写
+    var ver = _loadServerVersion(user.id);
+    var url = `${SYNC_CONFIG.serverUrl}/api/sync/${user.id}` + (ver ? '?since=' + encodeURIComponent(ver) : '');
+    const res = await authFetch(url);
+    if (res.status === 304) {
+      console.log('[sync] 服务端数据未变化（304），跳过覆盖');
+      recordSyncSuccess();
+      setSyncIndicatorState('success', buildSyncTooltip());
+      return true;
+    }
     if (!res.ok) {
       const err = await res.json();
       throw new Error(err.error);
     }
     
     const serverData = await res.json();
-    console.log('从服务器获取的数据:', serverData);
+    if (serverData && serverData.version) _saveServerVersion(user.id, serverData.version);
+    console.log('[sync] 从服务器获取的数据: trades=' + ((serverData.trades || []).length) +
+      ' deposits=' + ((serverData.deposits || []).length) +
+      ' withdrawals=' + ((serverData.withdrawals || []).length) +
+      ' version=' + (serverData.version || '-'));
     
     // 转换并更新交易记录
-    if (serverData.trades) {
+    // ★ 防误清：只接受数组。服务端查询出错现在会回 500（不会再 200 + 空数组），
+    //   客户端在 !res.ok 处已提前 return；这里再挡一层非数组的畸形响应。
+    //   空数组是合法状态（另一台设备清空过全部交易），不能当成错误跳过。
+    if (Array.isArray(serverData.trades)) {
       trades = serverData.trades.map(tradeFromServerFormat);
-      console.log('转换后的交易记录:', trades);
       await saveAll();
     }
     
     // 转换并更新入金记录
-    if (serverData.deposits) {
+    if (Array.isArray(serverData.deposits)) {
       deposits = serverData.deposits.map(d => ({
         id: d.id,
         amount: d.amount,
@@ -494,7 +576,7 @@ async function syncFromServer() {
     }
     
     // 转换并更新出金记录
-    if (serverData.withdrawals) {
+    if (Array.isArray(serverData.withdrawals)) {
       withdrawals = serverData.withdrawals.map(w => ({
         id: w.id,
         amount: w.amount,
@@ -504,12 +586,21 @@ async function syncFromServer() {
     }
     
     // 更新设置
+    // ★ 只回填到 DOM 并写本地（persistAccountParamsLocally），不再调 saveAccountParams()：
+    //   saveAccountParams 会 scheduleAccountSync() → 500ms 后再次全量 POST，
+    //   等于每次轮询多推一遍整张交易表。另外非 index 页面没有这些输入框，直接跳过。
     if (serverData.settings) {
-      document.getElementById('initCapital').value = serverData.settings.init_capital;
-      document.getElementById('riskPct').value = serverData.settings.risk_pct;
-      document.getElementById('maxRisk').value = serverData.settings.max_risk;
-      document.getElementById('feeRate').value = serverData.settings.fee_rate;
-      saveAccountParams();
+      var initEl = document.getElementById('initCapital');
+      var riskEl = document.getElementById('riskPct');
+      var maxEl = document.getElementById('maxRisk');
+      var feeEl = document.getElementById('feeRate');
+      if (initEl) initEl.value = serverData.settings.init_capital;
+      if (riskEl) riskEl.value = serverData.settings.risk_pct;
+      if (maxEl) maxEl.value = serverData.settings.max_risk;
+      if (feeEl) feeEl.value = serverData.settings.fee_rate;
+      if (typeof persistAccountParamsLocally === 'function') {
+        persistAccountParamsLocally();
+      }
     }
     
     // 刷新界面
@@ -556,17 +647,26 @@ async function _doSyncTick() {
   setSyncIndicatorState('syncing', '正在同步...');
   let ok = true;
   try {
-    // 1. 先推送本地修改
+    // 1. 只有本地真的有脏数据时才 push。
+    // ★ 旧代码每 5 秒无条件 POST 整张交易表；而正常情况下 dirtyTradeIds 为空，
+    //   这次上传纯属浪费。有脏数据 / 待删除时才走 syncToServer。
     // ★ syncToServer 失败时是 return false（不抛异常），必须检查返回值，
     //   否则 ok 恒为 true、退避重试永远不会触发。
-    const pushOk = await syncToServer();
-    if (pushOk === false) {
-      ok = false;
-      _scheduleSyncRetry();
-      return ok;
+    var dirty = (typeof hasUnsyncedChanges === 'function' && hasUnsyncedChanges());
+    // ★ 本浏览器还没完成过首轮同步（刚刷新页面 / 换设备）时也先推一次：
+    //   旧行为是「每轮先推再拉」= 本地覆盖服务端；这里只保留首轮推送，
+    //   避免离线编辑后刷新页面被服务端旧数据覆盖，之后轮询不再无条件推。
+    var firstPull = !_hasBootstrapped(getCurrentUser().id);
+    if (dirty || firstPull) {
+      const pushOk = await syncToServer();
+      if (pushOk === false) {
+        ok = false;
+        _scheduleSyncRetry();
+        return ok;
+      }
     }
     // 2. 拉取服务器最新（但避免覆盖未同步的本地编辑）
-    if (typeof hasUnsyncedChanges === 'function' && hasUnsyncedChanges()) {
+    if (dirty) {
       console.log('[sync] 本地有未同步变更，跳过 pull');
     } else {
       const pullOk = await syncFromServer();
@@ -710,6 +810,7 @@ async function clearServerData() {
       // 清除同步状态
       lastSyncTime = null;
       try { localStorage.removeItem('last_sync_time'); } catch(e) {}
+      _invalidateServerVersion();
       setSyncIndicatorState('idle', '从未同步');
     } else {
       const err = await res.json();
@@ -743,6 +844,7 @@ async function clearServerTradesData() {
       throw new Error(err.error || ('HTTP ' + res.status));
     }
     console.log('服务器交易记录已清空');
+    _invalidateServerVersion();
     showSyncStatus('已清空服务器交易记录', 'success');
     return true;
   } catch (err) {
@@ -771,6 +873,7 @@ async function clearServerFundsData() {
       throw new Error(err.error || ('HTTP ' + res.status));
     }
     console.log('服务器资金记录已清空');
+    _invalidateServerVersion();
     showSyncStatus('已清空服务器资金记录', 'success');
     return true;
   } catch (err) {

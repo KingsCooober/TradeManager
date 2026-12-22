@@ -2,12 +2,14 @@
 // public BigAMap / 开盘啦 theme library API.
 //
 // The raw responses are archived first, then a curated snapshot is written to
-// backend/internal/themelibrary/seed.json (embedded into the backend) and to an
+// backend/internal/themelibrary/seed.json.gz (gzip, embedded into the backend) and to an
 // optional SQLite file for inspection. The server never fetches upstream at
 // runtime for this snapshot; the daily refresh reuses themelibrary.BuildSeed.
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"flag"
@@ -37,7 +39,7 @@ func main() {
 	var opts options
 	flag.StringVar(&opts.baseURL, "base-url", themelibrary.DefaultBaseURL, "BigAMap base URL")
 	flag.StringVar(&opts.rawDir, "raw-dir", filepath.Join("backend", "data", "theme-library", "raw"), "directory for the archived raw JSON")
-	flag.StringVar(&opts.seedPath, "seed", filepath.Join("backend", "internal", "themelibrary", "seed.json"), "embedded seed JSON output")
+	flag.StringVar(&opts.seedPath, "seed", filepath.Join("backend", "internal", "themelibrary", "seed.json.gz"), "embedded seed gzip output")
 	flag.StringVar(&opts.dbPath, "db", filepath.Join("backend", "data", "theme-library.db"), "optional SQLite output (empty to skip)")
 	flag.IntVar(&opts.limit, "limit", 50, "number of active themes to import; 0 imports every theme")
 	flag.IntVar(&opts.minStocks, "min-stocks", 5, "minimum upstream stock count for a theme to be considered active")
@@ -78,7 +80,7 @@ func run(ctx context.Context, opts options) error {
 	if seed.ThemeCount == 0 {
 		return fmt.Errorf("no themes selected; check -min-stocks and the raw archive")
 	}
-	if err := writeJSON(opts.seedPath, seed); err != nil {
+	if err := writeGzipJSON(opts.seedPath, seed); err != nil {
 		return err
 	}
 	seedInfo, _ := os.Stat(opts.seedPath)
@@ -198,6 +200,32 @@ func writeJSON(path string, value any) error {
 	}
 	data = append(data, '\n')
 	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
+}
+
+// writeGzipJSON 写 gzip 压缩的 JSON（供 go:embed 用：20MB 原始 JSON 压到 ~3MB）。
+func writeGzipJSON(path string, value any) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("create directory for %s: %w", path, err)
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return fmt.Errorf("encode %s: %w", path, err)
+	}
+	var buf bytes.Buffer
+	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	if err != nil {
+		return fmt.Errorf("gzip %s: %w", path, err)
+	}
+	if _, err := zw.Write(raw); err != nil {
+		return fmt.Errorf("gzip %s: %w", path, err)
+	}
+	if err := zw.Close(); err != nil {
+		return fmt.Errorf("gzip %s: %w", path, err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil

@@ -24,6 +24,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      # ── 单元测试闸门：前端纯函数/静态约束测试，几秒跑完，不依赖服务器 ──
+      # 之前部署流水线完全没有测试步骤，坏代码直接上线。
+      # 只跑 tests/frontend（tests/backend 的集成测试需要先启动服务器 + server/node_modules）。
+      # 书籍 PDF/文字版是 gitignore 的大文件，对应断言会自动 skip（见 book.test.js）。
+      - name: 前端单元测试
+        run: node --test tests/frontend/*.test.js
+
       # ── D：只有后端真的变了才重新编译上传 ─────────────────────────────
       # 上一版每次 push 都编一次，而且从 runner 直传 51MB 到腾讯云服务器只有
       # ~10-30 KB/s（实测 28 分钟一趟）。这里先判断本次 push 是否触及后端源码，

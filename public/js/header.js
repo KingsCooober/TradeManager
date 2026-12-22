@@ -28,6 +28,16 @@ function renderAppHeader(page) {
   var existing = document.getElementById('appHeader');
   if (!existing) return;
 
+  // 没有 sync.js 同步按钮处理器（handleFullSync / handleToggleAutoSync）的页面：
+  // 渲染出来点击即 ReferenceError，按页裁剪。
+  //  - research / tutorial / strategies / book：未加载 sync.js（tutorial/book 自己定义了空实现）
+  //  - daily：加载了 sync.js，但 daily-review.js 只定义了 handleDRLogout/openDRLoginModal，
+  //           没有 handleFullSync / handleToggleAutoSync
+  //  - aihot：未加载 sync.js（aihot.js 自己管登录态）
+  //  - backtest：加载了 sync.js，但 backtest-main.js 没定义这两个处理器
+  var NO_SYNC_BUTTONS = (page === 'research' || page === 'tutorial' || page === 'strategies' ||
+    page === 'book' || page === 'daily' || page === 'aihot' || page === 'backtest');
+
   var logoutFn = 'handleLogout';
   var loginFn = 'openLoginModal';
   if (page === 'daily') {
@@ -84,7 +94,7 @@ function renderAppHeader(page) {
         '<span class="header-user-badge">👤 <span id="headerUsername">-</span></span>' +
         // 同步/自动同步按钮依赖 sync.js 的 handleFullSync/handleToggleAutoSync——
         // research 页未加载 sync.js，渲染出来点击即 ReferenceError，按页裁剪
-        (page === 'research' || page === 'tutorial' || page === 'strategies' || page === 'book' ? '' :
+        (NO_SYNC_BUTTONS ? '' :
           '<button type="button" class="btn btn-sm btn-primary" onclick="handleFullSync()" aria-label="立即同步">🔄 同步</button>' +
           '<button type="button" class="btn btn-sm btn-ghost" onclick="handleToggleAutoSync()" id="headerBtnAutoSync" aria-label="切换自动同步">自动: 关</button>') +
         '<button type="button" class="btn btn-sm btn-ghost" onclick="openAppSettings()" aria-label="设置">⚙️ 设置</button>' +

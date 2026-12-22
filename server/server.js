@@ -4,6 +4,7 @@ const path = require('path');
 const http = require('http');
 const https = require('https');
 const dns = require('dns');
+const crypto = require('crypto');
 // ★ 强制 IPv4：服务器无 IPv6 出口，DNS 同时返回 A/AAAA 时 Node 默认先试 IPv6 会 ENETUNREACH
 // 兜底：各 market-* 模块自己也设了，这里再保一次，防止未来新增模块漏写
 try { dns.setDefaultResultOrder('ipv4first'); } catch (e) {}
@@ -58,11 +59,29 @@ try {
 // 请求体解析。默认上限只有 100KB，而 /api/sync 会一次性上传用户的全部
 // 交易/入金/出金记录，数据量一大就会 413。这里放宽到 10MB。
 app.use(express.json({ limit: '10mb' }));
+
+// 文本响应 gzip 压缩（零依赖，见 server/gzip.js）。
+// 实测：tutorial/content.html 1.3MB → 254KB，main.css 81KB → 16KB。
+// 挂在静态中间件与 API 之前；两个反向代理（/research、/overview）在此之前已经
+// 自己 pipe 掉响应、不会 next()，所以不会被这里二次包装。
+app.use(require('./gzip').gzipMiddleware);
+
 // 静态资源禁用浏览器缓存（避免 JS 修改后用户还得硬刷新）
+// ★ 例外：图片 / 字体 / vendor 第三方库按内容哈希或版本号命名，且体积大
+//   （tutorial 310 张图 24MB、pdfjs 1.6MB），统一 no-store 会让每次进页都重下。
+//   它们按扩展名/目录给 7 天强缓存；JS/CSS/HTML 仍保持 no-store（改完即生效）。
 app.use(express.static(path.join(__dirname, '../public'), {
   etag: false,
   lastModified: false,
-  setHeaders: function(res) {
+  setHeaders: function(res, filePath) {
+    const p = String(filePath || '').replace(/\\/g, '/');
+    const isImmutable =
+      /\.(?:jpg|jpeg|png|webp|gif|ico|svg|woff2?|ttf|otf|eot|mp4|webm|pdf)$/i.test(p) ||
+      p.indexOf('/vendor/') !== -1;
+    if (isImmutable) {
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+      return;
+    }
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
@@ -364,20 +383,6 @@ app.post('/api/logout', (req, res) => {
   res.json({ message: '已退出登录' });
 });
 
-// 用当前 Bearer token 换取/刷新会话 Cookie。
-// 用途：登录态存在 localStorage 的老用户，或换了标签页/清过 Cookie 的场景，
-// 前端在加载内嵌的研报库前先调一次，避免被代理层的鉴权闸门挡在外面。
-app.post('/api/session', auth.authMiddleware, (req, res) => {
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  if (!token) {
-    // 说明本次是靠 Cookie 通过的，无需重新下发
-    return res.json({ ok: true, refreshed: false });
-  }
-  auth.setSessionCookie(res, token);
-  res.json({ ok: true, refreshed: true });
-});
-
 // 修改密码（P0-1: 加 token 鉴权）
 app.post('/api/change-password', auth.authMiddleware, (req, res) => {
   const { oldPassword, newPassword } = req.body;
@@ -416,19 +421,32 @@ app.post('/api/change-password', auth.authMiddleware, (req, res) => {
 // 获取用户所有数据
 app.get('/api/sync/:userId', auth.authMiddleware, auth.requireSelfOrAdmin, (req, res) => {
   const { userId } = req.params;
-  const result = { trades: [], deposits: [], withdrawals: [], settings: null };
+  const result = { trades: [], deposits: [], withdrawals: [], settings: null, version: '' };
   
   db.get('SELECT * FROM settings WHERE user_id = ?', [userId], (err, settings) => {
+    if (err) return res.status(500).json({ error: err.message });
     if (settings) result.settings = settings;
     
     db.all('SELECT * FROM trades WHERE user_id = ? ORDER BY open_date DESC', [userId], (err, trades) => {
+      if (err) return res.status(500).json({ error: err.message });
       result.trades = trades || [];
       
       db.all('SELECT * FROM deposits WHERE user_id = ? ORDER BY date DESC', [userId], (err, deposits) => {
+        if (err) return res.status(500).json({ error: err.message });
         result.deposits = deposits || [];
         
         db.all('SELECT * FROM withdrawals WHERE user_id = ? ORDER BY date DESC', [userId], (err, withdrawals) => {
+          if (err) return res.status(500).json({ error: err.message });
           result.withdrawals = withdrawals || [];
+
+          // 版本号：整份数据的哈希。自动同步轮询会带 ?since=<version>，
+          // 相同就回 304 —— 省掉整份 JSON 下载和前端整表重写。
+          // ★ 四个查询都必须先判错再返回：旧代码忽略 err，DB 出错时仍 200 返回空数组，
+          //   前端会当成"服务器上没数据"而清空本地（防误清逻辑在 sync.js）。
+          result.version = crypto.createHash('sha1').update(JSON.stringify(result)).digest('hex').slice(0, 16);
+          if (req.query.since && String(req.query.since) === result.version) {
+            return res.status(304).end();
+          }
           res.json(result);
         });
       });
@@ -439,8 +457,13 @@ app.get('/api/sync/:userId', auth.authMiddleware, auth.requireSelfOrAdmin, (req,
 // 同步数据（上传本地数据到服务器）
 app.post('/api/sync/:userId', auth.authMiddleware, auth.requireSelfOrAdmin, (req, res) => {
   const { userId } = req.params;
-  const { trades, deposits, withdrawals, settings, deletedTradeIds, deletedDepositIds, deletedWithdrawalIds } = req.body;
-  
+  const { trades, deposits, withdrawals, settings, deletedTradeIds, deletedDepositIds, deletedWithdrawalIds } = req.body || {};
+
+  // ★ 旧代码在 db.serialize 里直接 res.json()：响应先发出去，写操作还在排队，
+  //   写失败客户端也不知道。现在收集错误，等队列末尾的哨兵查询完成后再回响应。
+  let failed = null;
+  const onErr = (err) => { if (err && !failed) failed = err; };
+
   db.serialize(() => {
     // 更新设置
     // 关键修复：用 ON CONFLICT 增量更新而不是 INSERT OR REPLACE，
@@ -455,18 +478,19 @@ app.post('/api/sync/:userId', auth.authMiddleware, auth.requireSelfOrAdmin, (req
            max_risk = excluded.max_risk,
            fee_rate = excluded.fee_rate,
            updated_at = CURRENT_TIMESTAMP`,
-        [userId, settings.initCapital, settings.riskPct, settings.maxRisk, settings.feeRate]
+        [userId, settings.initCapital, settings.riskPct, settings.maxRisk, settings.feeRate],
+        onErr
       );
     }
     
     // 删除服务器上已被删除的交易记录
-    if (deletedTradeIds && deletedTradeIds.length > 0) {
+    if (Array.isArray(deletedTradeIds) && deletedTradeIds.length > 0) {
       const placeholders = deletedTradeIds.map(() => '?').join(',');
-      db.run(`DELETE FROM trades WHERE user_id = ? AND id IN (${placeholders})`, [userId, ...deletedTradeIds]);
+      db.run(`DELETE FROM trades WHERE user_id = ? AND id IN (${placeholders})`, [userId, ...deletedTradeIds], onErr);
     }
     
     // 更新交易记录
-    if (trades && trades.length > 0) {
+    if (Array.isArray(trades) && trades.length > 0) {
       const stmt = db.prepare(`INSERT OR REPLACE INTO trades (
         id, user_id, open_date, close_date, symbol, type, direction, entry_price, stop_loss,
         break_even_price, take_profit, stop_distance_pct, tp_distance_pct, position_size, actual_lots,
@@ -480,42 +504,50 @@ app.post('/api/sync/:userId', auth.authMiddleware, auth.requireSelfOrAdmin, (req
           trade.takeProfit, trade.stopDistancePct, trade.tpDistancePct, trade.positionSize, trade.actualLots,
           trade.actualAmount, trade.rAmount, trade.closePrice, trade.exitType || '', trade.pnlAmount, trade.pnlR,
           trade.holdDays, trade.status, trade.notes
-        ]);
+        ], onErr);
       });
-      stmt.finalize();
+      stmt.finalize(onErr);
     }
     
     // 删除服务器上已被删除的入金记录
-    if (deletedDepositIds && deletedDepositIds.length > 0) {
+    if (Array.isArray(deletedDepositIds) && deletedDepositIds.length > 0) {
       const placeholders = deletedDepositIds.map(() => '?').join(',');
-      db.run(`DELETE FROM deposits WHERE user_id = ? AND id IN (${placeholders})`, [userId, ...deletedDepositIds]);
+      db.run(`DELETE FROM deposits WHERE user_id = ? AND id IN (${placeholders})`, [userId, ...deletedDepositIds], onErr);
     }
     
     // 更新入金记录
-    if (deposits && deposits.length > 0) {
+    if (Array.isArray(deposits) && deposits.length > 0) {
       const stmt = db.prepare('INSERT OR REPLACE INTO deposits (id, user_id, amount, date) VALUES (?, ?, ?, ?)');
       deposits.forEach(d => {
-        stmt.run([d.id || uuidv4(), userId, d.amount, d.date]);
+        stmt.run([d.id || uuidv4(), userId, d.amount, d.date], onErr);
       });
-      stmt.finalize();
+      stmt.finalize(onErr);
     }
     
     // 删除服务器上已被删除的出金记录
-    if (deletedWithdrawalIds && deletedWithdrawalIds.length > 0) {
+    if (Array.isArray(deletedWithdrawalIds) && deletedWithdrawalIds.length > 0) {
       const placeholders = deletedWithdrawalIds.map(() => '?').join(',');
-      db.run(`DELETE FROM withdrawals WHERE user_id = ? AND id IN (${placeholders})`, [userId, ...deletedWithdrawalIds]);
+      db.run(`DELETE FROM withdrawals WHERE user_id = ? AND id IN (${placeholders})`, [userId, ...deletedWithdrawalIds], onErr);
     }
     
     // 更新出金记录
-    if (withdrawals && withdrawals.length > 0) {
+    if (Array.isArray(withdrawals) && withdrawals.length > 0) {
       const stmt = db.prepare('INSERT OR REPLACE INTO withdrawals (id, user_id, amount, date) VALUES (?, ?, ?, ?)');
       withdrawals.forEach(w => {
-        stmt.run([w.id || uuidv4(), userId, w.amount, w.date]);
+        stmt.run([w.id || uuidv4(), userId, w.amount, w.date], onErr);
       });
-      stmt.finalize();
+      stmt.finalize(onErr);
     }
-    
-    res.json({ message: '同步成功' });
+
+    // 哨兵：排在队列最后，等前面所有写操作真正完成后再回响应
+    db.run('SELECT 1', (err) => {
+      if (failed || err) {
+        const e = failed || err;
+        console.error('[sync] 保存失败:', e.message);
+        return res.status(500).json({ error: '保存失败: ' + e.message });
+      }
+      res.json({ message: '同步成功' });
+    });
   });
 });
 
@@ -655,23 +687,35 @@ app.post('/api/discipline-rules/:userId', auth.authMiddleware, auth.requireSelfO
 // 清空用户的所有数据
 app.delete('/api/clear/:userId', auth.authMiddleware, auth.requireSelfOrAdmin, (req, res) => {
   const { userId } = req.params;
+
+  let failed = null;
+  const onErr = (err) => { if (err && !failed) failed = err; };
   
   db.serialize(() => {
     // 清空交易记录
-    db.run('DELETE FROM trades WHERE user_id = ?', [userId]);
+    db.run('DELETE FROM trades WHERE user_id = ?', [userId], onErr);
     // 清空入金记录
-    db.run('DELETE FROM deposits WHERE user_id = ?', [userId]);
+    db.run('DELETE FROM deposits WHERE user_id = ?', [userId], onErr);
     // 清空出金记录
-    db.run('DELETE FROM withdrawals WHERE user_id = ?', [userId]);
+    db.run('DELETE FROM withdrawals WHERE user_id = ?', [userId], onErr);
     // 清空日记2
-    db.run('DELETE FROM diary2 WHERE user_id = ?', [userId]);
+    db.run('DELETE FROM diary2 WHERE user_id = ?', [userId], onErr);
     // 清空每日复盘
-    db.run('DELETE FROM daily_reviews WHERE user_id = ?', [userId]);
+    db.run('DELETE FROM daily_reviews WHERE user_id = ?', [userId], onErr);
+    // 清空通用数据（壁纸 / 回测记录 / 阅读进度等都存 user_data）
+    db.run('DELETE FROM user_data WHERE user_id = ?', [userId], onErr);
     // 清空交易纪律（仅清空 discipline_rules_json 字段，保留 settings 行的其他设置）
-    db.run('UPDATE settings SET discipline_rules_json = NULL WHERE user_id = ?', [userId]);
+    db.run('UPDATE settings SET discipline_rules_json = NULL WHERE user_id = ?', [userId], onErr);
 
-    console.log(`[清空] 用户 ${userId} 的数据已清空`);
-    res.json({ message: '所有数据已清空' });
+    db.run('SELECT 1', (err) => {
+      if (failed || err) {
+        const e = failed || err;
+        console.error('[清空] 失败:', e.message);
+        return res.status(500).json({ error: '清空失败: ' + e.message });
+      }
+      console.log(`[清空] 用户 ${userId} 的数据已清空`);
+      res.json({ message: '所有数据已清空' });
+    });
   });
 });
 
@@ -840,20 +884,8 @@ app.post('/api/daily-review/:userId', auth.authMiddleware, auth.requireSelfOrAdm
 
 // ===== 管理员 API =====
 
-// 验证管理员权限
-function checkAdmin(userId, callback) {
-  db.get('SELECT role FROM users WHERE id = ?', [userId], (err, row) => {
-    if (err) return callback(err);
-    if (!row || row.role !== 'admin') {
-      return callback(new Error('权限不足，需要管理员权限'));
-    }
-    callback(null);
-  });
-}
-
 // 管理员获取所有用户列表
 app.get('/api/admin/users', auth.authMiddleware, auth.requireAdmin, (req, res) => {
-  // 兼容期：旧前端依赖 checkAdmin + adminId 查询参数；requireAdmin 已校验过，这里不再重复
   db.all('SELECT id, username, role, created_at FROM users ORDER BY created_at DESC', (err, rows) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json({ users: rows });
@@ -897,18 +929,30 @@ app.get('/api/admin/user/:userId', auth.authMiddleware, auth.requireAdmin, (req,
 app.delete('/api/admin/user/:userId', auth.authMiddleware, auth.requireAdmin, (req, res) => {
   const { userId } = req.params;
 
-  db.serialize(() => {
-    db.run('DELETE FROM trades WHERE user_id = ?', [userId]);
-    db.run('DELETE FROM deposits WHERE user_id = ?', [userId]);
-    db.run('DELETE FROM withdrawals WHERE user_id = ?', [userId]);
-    db.run('DELETE FROM settings WHERE user_id = ?', [userId]);
-    // P0-4: 修复管理员删除用户漏删复盘数据的 bug
-    db.run('DELETE FROM diary2 WHERE user_id = ?', [userId]);
-    db.run('DELETE FROM daily_reviews WHERE user_id = ?', [userId]);
-    db.run('DELETE FROM users WHERE id = ?', [userId]);
+  let failed = null;
+  const onErr = (err) => { if (err && !failed) failed = err; };
 
-    console.log(`[管理员删除] 用户 ${userId} 及其所有数据已删除（含复盘/每日复盘）`);
-    res.json({ message: '用户及其所有数据已删除' });
+  db.serialize(() => {
+    db.run('DELETE FROM trades WHERE user_id = ?', [userId], onErr);
+    db.run('DELETE FROM deposits WHERE user_id = ?', [userId], onErr);
+    db.run('DELETE FROM withdrawals WHERE user_id = ?', [userId], onErr);
+    db.run('DELETE FROM settings WHERE user_id = ?', [userId], onErr);
+    // P0-4: 修复管理员删除用户漏删复盘数据的 bug
+    db.run('DELETE FROM diary2 WHERE user_id = ?', [userId], onErr);
+    db.run('DELETE FROM daily_reviews WHERE user_id = ?', [userId], onErr);
+    // 通用数据（壁纸 / 回测记录 / 阅读进度等）一并删除，避免删号后残留
+    db.run('DELETE FROM user_data WHERE user_id = ?', [userId], onErr);
+    db.run('DELETE FROM users WHERE id = ?', [userId], onErr);
+
+    db.run('SELECT 1', (err) => {
+      if (failed || err) {
+        const e = failed || err;
+        console.error('[管理员删除] 失败:', e.message);
+        return res.status(500).json({ error: '删除失败: ' + e.message });
+      }
+      console.log(`[管理员删除] 用户 ${userId} 及其所有数据已删除（含复盘/每日复盘/通用数据）`);
+      res.json({ message: '用户及其所有数据已删除' });
+    });
   });
 });
 

@@ -170,6 +170,18 @@ function save() {
 // 全量同步（用于从服务器同步后）
 function saveAll() {
   if (dbInitialized && db) {
+    // 单事务批量替换（database.js 的 saveTradesBatch）：原子、且只开一个事务。
+    // 没有它时（例如只加载了 storage.js 的测试环境）退回逐条写入的老路径。
+    if (typeof saveTradesBatch === 'function') {
+      return saveTradesBatch(trades).then(function() {
+        clearDirtyTracking();
+        localStorage.setItem('trades_v4', JSON.stringify(trades));
+        console.log('全量保存完成，共 ' + trades.length + ' 笔记录');
+      }).catch(function(err) {
+        console.error('全量保存失败:', err);
+        throw err;
+      });
+    }
     return getAllTradesFromDB().then(function(existingTrades) {
       var tradeIds = trades.map(function(t) { return String(t.id); });
       var deletePromises = [];
@@ -282,6 +294,34 @@ function saveAccountParams() {
   // 使后端 SQLite 中的 settings 表与本地保持一致。
   // 用 500ms 防抖避免 updateAll 频繁调用时产生重复请求
   scheduleAccountSync();
+}
+
+// 只把账户参数写进本地（IndexedDB + localStorage），不调度服务器同步。
+// ★ 供 syncFromServer 回填设置时使用：以前那里调 saveAccountParams()，
+//   而 saveAccountParams 会 scheduleAccountSync() → 500ms 后再发一次全量 POST，
+//   等于每次轮询都多推一遍整张交易表。
+function persistAccountParamsLocally() {
+  // 没有这些输入框的页面（diary2 / backtest 等）直接返回：
+  // 不能拿默认值覆盖本地已存的真实设置，也不能对 null 取 .value。
+  var initEl = document.getElementById('initCapital');
+  var riskEl = document.getElementById('riskPct');
+  var maxEl = document.getElementById('maxRisk');
+  var feeEl = document.getElementById('feeRate');
+  if (!initEl || !riskEl || !maxEl || !feeEl) return;
+  var params = {
+    initCapital: parseFloat(initEl.value) || 100000,
+    riskPct: parseFloat(riskEl.value) || 2,
+    maxRisk: parseFloat(maxEl.value) || 5,
+    feeRate: parseFloat(feeEl.value) || 0.1
+  };
+  if (dbInitialized && db) {
+    Object.keys(params).forEach(function(key) {
+      saveSettingToDB(key, params[key]).catch(function(err) {
+        console.error('保存设置失败:', err);
+      });
+    });
+  }
+  try { localStorage.setItem('account_v1', JSON.stringify(params)); } catch (e) {}
 }
 
 // 加载资金记录

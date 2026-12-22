@@ -114,6 +114,23 @@ function getAllTradesFromDB() {
   });
 }
 
+// 批量替换交易记录（单事务：清空 + 逐条写入）
+// ★ 之前 syncFromServer → saveAll 是「每笔交易各开一个 readwrite 事务」，
+//   200 笔 = 200 个事务，每 5 秒的自动同步都会重跑一遍。
+//   这里合并成一个事务：要么全成、要么全不成，也快一个数量级。
+function saveTradesBatch(list) {
+  return new Promise(function(resolve, reject) {
+    if (!db) { resolve(); return; }
+    var tx = db.transaction(['trades'], 'readwrite');
+    var store = tx.objectStore('trades');
+    store.clear();
+    (list || []).forEach(function(t) { store.put(t); });
+    tx.oncomplete = function() { resolve(); };
+    tx.onerror = function() { reject(tx.error || new Error('批量写入交易记录失败')); };
+    tx.onabort = function() { reject(tx.error || new Error('批量写入交易记录被中止')); };
+  });
+}
+
 // 删除交易记录
 function deleteTradeFromDB(id) {
   return new Promise(function(resolve, reject) {

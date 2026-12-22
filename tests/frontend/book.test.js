@@ -10,6 +10,16 @@ const path = require('node:path');
 const root = path.join(__dirname, '..', '..', 'public');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
+// 书籍 PDF 与 OCR 文字版都是版权内容 + 大文件，在 .gitignore 里，不进仓库。
+// 干净克隆（CI / 新机器）上这两份文件不存在 —— 相关断言必须跳过而不是失败，
+// 否则 npm test 在任何没手工拷过资源的机器上必红（之前就是 4 条 fail）。
+const BOOK_PDF = path.join(root, 'book', 'lida-xiao-investment-strategy-3e.pdf');
+const BOOK_HTML = path.join(root, 'book', 'content.html');
+const hasPdf = fs.existsSync(BOOK_PDF);
+const hasText = fs.existsSync(BOOK_HTML);
+const SKIP_NO_PDF = hasPdf ? false : '缺少本地书籍 PDF（已 gitignore，不进仓库）';
+const SKIP_NO_TEXT = hasText ? false : '缺少本地书籍文字版 content.html（已 gitignore，不进仓库）';
+
 describe('book 阅读器', () => {
   test('book.html 引入 pdf.js、book.js 与共享 header', () => {
     const html = read('book.html');
@@ -44,9 +54,8 @@ describe('book 阅读器', () => {
     assert.match(js, /var tk = readToken\(\) \|\| token;/);
   });
 
-  test('PDF 与目录资源存在', () => {
-    const pdf = path.join(root, 'book', 'lida-xiao-investment-strategy-3e.pdf');
-    assert.ok(fs.existsSync(pdf), '缺少 PDF 文件');
+  test('PDF 与目录资源存在', { skip: SKIP_NO_PDF }, () => {
+    assert.ok(fs.existsSync(BOOK_PDF), '缺少 PDF 文件');
     const toc = JSON.parse(read('book/toc.json'));
     assert.equal(toc.totalPages, 259);
     assert.ok(Array.isArray(toc.toc) && toc.toc.length > 50);
@@ -56,7 +65,7 @@ describe('book 阅读器', () => {
     }
   });
 
-  test('文字版 content.html 有 259 个与 PDF 页序一致的 section', () => {
+  test('文字版 content.html 有 259 个与 PDF 页序一致的 section', { skip: SKIP_NO_TEXT }, () => {
     const html = read('book/content.html');
     // section 可带附加 class（bp-image / bp-blankpage），但 id 与 data-page 必须成对
     const pages = [...html.matchAll(/<section class="bp[^"]*" id="bp-(\d+)" data-page="(\d+)"/g)]
@@ -93,7 +102,7 @@ describe('book 阅读器', () => {
     assert.match(js, /if \(mode === 'pdf'\) applyPageWidth\(\);\s*\n\s*measurePages\(\);/);
   });
 
-  test('文字版正文结构与章节标题来自 TOC（OCR 常丢引号）', () => {
+  test('文字版正文结构与章节标题来自 TOC（OCR 常丢引号）', { skip: SKIP_NO_TEXT }, () => {
     const html = read('book/content.html');
     const chapters = [...html.matchAll(/<h2 class="bp-chapter[^"]*">([^<]+)<\/h2>/g)].map((m) => m[1]);
     // 目录里的长标题会被拆成「主标题 + 副标题」两行（原书就是两行），
@@ -131,7 +140,7 @@ describe('book 阅读器', () => {
     assert.match(css, /@media \(max-width: 700px\)/);
   });
 
-  test('文字版页眉页脚遵循原书奇偶页规则', () => {
+  test('文字版页眉页脚遵循原书奇偶页规则', { skip: SKIP_NO_TEXT }, () => {
     const html = read('book/content.html');
     // 奇数页页眉 = 所属「第 X 部分」（靠右），偶数页 = 书名（靠左）
     const oddRun = /<section class="bp[^"]*" id="bp-25"[^>]*><div class="bp-run bp-run-part">/;
