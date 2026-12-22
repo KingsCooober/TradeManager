@@ -71,11 +71,34 @@ describe('LiquidityView', () => {
 		for (const text of [
 			'M2（广义货币）＝ 流通中现金',
 			'M1（狭义货币）＝ 流通中现金',
-			'人民币贷款当月新增',
+			'金融机构口径的人民币贷款当月新增',
 			'贷款市场报价利率：每月 20 日左右报价',
 			'巴菲特指数 ＝ 沪深两市总市值 ÷ TTM 名义 GDP',
 			'最近四个季度现价 GDP 合计',
 			'总市值超过 GDP 的 120% 要小心',
+		]) {
+			expect(markup).toContain(text);
+		}
+	});
+
+	it('says what a rise and a fall mean for each liquidity metric', () => {
+		const markup = renderToStaticMarkup(<LiquidityView board={board()} meta={meta} />);
+		for (const text of [
+			// M2 / M1
+			'同比上行：货币总量扩张加快',
+			'同比下行：扩张放缓',
+			'同比上行：企业与居民的「活钱」变多',
+			'同比下行：资金在定期化、沉淀',
+			// 贷款
+			'数值变大（同比多增）：企业和居民借钱扩产',
+			'数值变小甚至转负（同比少增）：借钱意愿下降',
+			// LPR
+			'LPR 下调：贷款和房贷利息变便宜',
+			'上调：融资成本抬升，是收紧信号',
+			// 巴菲特指数
+			'上行：股市涨得比实体经济快',
+			'下行：市值相对实体经济收缩',
+			'低于 100% 属于便宜区间',
 		]) {
 			expect(markup).toContain(text);
 		}

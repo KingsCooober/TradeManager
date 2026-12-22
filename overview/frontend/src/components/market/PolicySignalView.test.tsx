@@ -78,15 +78,36 @@ describe('PolicySignalView', () => {
 		for (const text of [
 			'把近 12 个月里降准/降息（宽松）与提准/加息（收紧）的次数放在一起比',
 			'存款准备金率：央行要求商业银行按存款比例缴存的准备金',
-			'贷款市场报价利率（LPR）：下调 ＝ 降息 ＝ 宽松',
-			'居民消费价格指数同比：衡量居民消费端的价格涨幅',
-			'工业生产者出厂价格指数同比：衡量企业出厂端价格',
-			'采购经理指数：50 为荣枯线',
+			'贷款市场报价利率（LPR）',
+			'居民消费价格指数同比，衡量居民消费端的价格涨幅',
+			'工业生产者出厂价格指数同比，衡量企业出厂端价格',
+			'采购经理指数，环比性质的扩散指数',
 			'国内生产总值同比，国家统计局季度累计口径',
 		]) {
 			expect(markup).toContain(text);
 		}
 		// 事件时间线里的事件类型也带 title 提示
 		expect(markup).toContain('title="存款准备金率：央行要求');
+	});
+
+	it('says what a rise and a fall mean for each policy metric', () => {
+		const markup = renderToStaticMarkup(<PolicySignalView board={board()} meta={meta} />);
+		// 升降语义：宽松/收紧计数、CPI、PPI、PMI、GDP 都要写清方向
+		for (const text of [
+			'宽松次数变多',
+			'收紧次数变多',
+			'下调（降准）',
+			'上调（提准）',
+			'LPR 下调',
+			'数值上升：消费端物价涨得更快',
+			'数值下降：通胀降温',
+			'数值上升：上游（资源/原材料）景气改善',
+			'数值下降：工业品通缩',
+			'数值上升＝制造业比上月更有活力',
+			'数值上升：经济增速加快',
+			'50 以上＝扩张、50 以下＝收缩',
+		]) {
+			expect(markup).toContain(text);
+		}
 	});
 });

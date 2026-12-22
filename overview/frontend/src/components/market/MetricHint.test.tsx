@@ -11,8 +11,9 @@ describe('MetricHint', () => {
 		expect(markup).toContain('<span class="metric-hint-bubble">市盈率（PE）＝ 总市值 ÷ 净利润</span>');
 	});
 
-	it('can align the bubble to the start for leading table columns', () => {
-		const markup = renderToStaticMarkup(<MetricHint text="说明" align="start" />);
-		expect(markup).toContain('align-start');
+	it('renders one hint element per metric without extra wrapper classes', () => {
+		const markup = renderToStaticMarkup(<MetricHint text="说明" />);
+		expect(markup).toContain('class="metric-hint"');
+		expect(markup).not.toContain('align-');
 	});
 });

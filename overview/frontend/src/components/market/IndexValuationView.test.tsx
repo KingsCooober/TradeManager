@@ -106,6 +106,34 @@ describe('IndexValuationView', () => {
 		expect(markup).toContain('一半时间比它高');
 	});
 
+	it('says what a rise and a fall mean for each valuation metric', () => {
+		const markup = renderToStaticMarkup(<IndexValuationView board={board()} meta={meta} />);
+		for (const text of [
+			// 10Y 国债：利率上下
+			'上升：无风险利率抬高，股票相对债券的吸引力下降',
+			'下降：无风险利率走低，股债差被垫厚',
+			// PE / PB / 股息率
+			'上升：为同样的盈利付更贵的价',
+			'下降：同样的盈利更便宜',
+			'上升：市场愿意为每 1 元净资产付更多钱',
+			'上升：分红变多或股价跌下来',
+			'下降：股价涨得比分红快',
+			// 股债差
+			'上升（扩大）：分红回报相对国债变厚',
+			'下降（收窄甚至转负）：股票相对债券变贵',
+			// 分位
+			'走高：比过去大多数时间都贵',
+			'走低：比过去大多数时间都便宜',
+			'走高：股债性价比处在自身历史的偏高水位',
+			// 书内大底区与图例
+			'跌破区间下限：比书上写的大底还便宜',
+			'向上穿出 P80＝转贵',
+			'向下跌破 P20＝转便宜',
+		]) {
+			expect(markup).toContain(text);
+		}
+	});
+
 	it('puts the hint bubble on metric labels without changing the value text', () => {
 		const markup = renderToStaticMarkup(<IndexValuationView board={board()} meta={meta} />);
 		// 指标名仍然原样在 <small> 里，ⓘ 是并列的 span，不把文案拼进标签

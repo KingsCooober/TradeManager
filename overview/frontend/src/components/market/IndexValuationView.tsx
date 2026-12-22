@@ -178,20 +178,20 @@ function ValuationTable({ items, selectedCode, onSelect }: { items: IndexValuati
 			<div className="index-valuation-table">
 				<div className="index-valuation-row head">
 					<span>指数</span>
-					<span>PE<MetricHint text={valuationHints.pe} align="start" /></span>
-					<span>PB<MetricHint text={valuationHints.pb} align="start" /></span>
+					<span>PE<MetricHint text={valuationHints.pe} /></span>
+					<span>PB<MetricHint text={valuationHints.pb} /></span>
 					<span>股息率<MetricHint text={valuationHints.dividendYield} /></span>
 					<span>10Y 国债<MetricHint text={valuationHints.bondYield} /></span>
 					<span>股债差<MetricHint text={valuationHints.spread} /></span>
-					<span>PE 分位<MetricHint text={valuationHints.pePercentile} align="end" /></span>
-					<span>股债差分位<MetricHint text={valuationHints.spreadPercentile} align="end" /></span>
+					<span>PE 分位<MetricHint text={valuationHints.pePercentile} /></span>
+					<span>股债差分位<MetricHint text={valuationHints.spreadPercentile} /></span>
 				</div>
 				{items.map((item) => <button type="button" className={`index-valuation-row ${item.code === selectedCode ? 'active' : ''}`} key={item.code} aria-pressed={item.code === selectedCode} onClick={() => onSelect(item.code)}>
 					<span className="index-valuation-name">
 						<strong>{item.name}</strong>
 						<small>{item.code}{item.style ? ` · ${item.style}` : ''}{item.trade_date ? ` · ${item.trade_date}` : ''}</small>
 					</span>
-					<span>{formatMultiple(item.pe)}{bookHint(item)}</span>
+					<span title={bookHintTitle(item)}>{formatMultiple(item.pe)}{bookHint(item)}</span>
 					<span>{formatMultiple(item.pb)}</span>
 					<span>{formatYield(item.dividend_yield)}</span>
 					<span>{formatYield(item.bond_yield)}</span>
@@ -226,6 +226,12 @@ function bookHint(item: IndexValuationItem) {
 	if (position === 'inside') return ' · 书内大底区';
 	if (position === 'below') return ' · 低于书内大底';
 	return '';
+}
+
+/** 书内大底区的 hover 解读：位置标签上的 title，书里没读数就不给提示。 */
+function bookHintTitle(item: IndexValuationItem) {
+	if (item.book_pe_low == null || item.book_pe_high == null) return undefined;
+	return valuationHints.bookBand;
 }
 
 function formatBand(item: IndexValuationItem) {
