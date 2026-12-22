@@ -15,7 +15,9 @@ import {
 	formatRate,
 	formatSignedPercent,
 	latestItem,
+	liquidityHints,
 } from '../../lib/liquidity';
+import { MetricHint } from './MetricHint';
 import { SourceNotice } from './MarketDataViews';
 import './liquidity.css';
 
@@ -39,10 +41,10 @@ export function LiquidityView({ board, meta }: Props) {
 			? <div className="market-module-empty"><AlertTriangle size={22} /><strong>暂无资金面数据</strong><span>货币供应量、贷款、LPR 或市值序列暂不可用，请稍后刷新。</span></div>
 			: <>
 				<section className="market-flow-summary liquidity-summary">
-					<SummaryCard icon={<Waves size={17} />} label="M2 同比" value={formatSignedPercent(latestMoney?.m2_yoy)} detail={latestMoney ? `${latestMoney.month} · M2 ${formatAmount(latestMoney.m2)}` : '等待数据'} />
-					<SummaryCard icon={<Coins size={17} />} label="M1 同比" value={formatSignedPercent(latestMoney?.m1_yoy)} detail={latestMoney ? `${latestMoney.month} · M1 ${formatAmount(latestMoney.m1)}` : '等待数据'} />
-					<SummaryCard icon={<Banknote size={17} />} label="人民币贷款当月新增" value={latestLoan ? formatSignedAmount(latestLoan.amount) : '--'} detail={latestLoan ? `${latestLoan.month} · 年内累计 ${formatAmount(latestLoan.accumulate)}` : '等待数据'} />
-					<SummaryCard icon={<Percent size={17} />} label="LPR（1 年 / 5 年以上）" value={latestLPR ? `${formatRate(latestLPR.one_year)} / ${formatRate(latestLPR.five_year)}` : '--'} detail={latestLPR ? `${latestLPR.date} 报价` : '等待数据'} />
+					<SummaryCard icon={<Waves size={17} />} label="M2 同比" value={formatSignedPercent(latestMoney?.m2_yoy)} detail={latestMoney ? `${latestMoney.month} · M2 ${formatAmount(latestMoney.m2)}` : '等待数据'} hint={liquidityHints.m2} />
+					<SummaryCard icon={<Coins size={17} />} label="M1 同比" value={formatSignedPercent(latestMoney?.m1_yoy)} detail={latestMoney ? `${latestMoney.month} · M1 ${formatAmount(latestMoney.m1)}` : '等待数据'} hint={liquidityHints.m1} />
+					<SummaryCard icon={<Banknote size={17} />} label="人民币贷款当月新增" value={latestLoan ? formatSignedAmount(latestLoan.amount) : '--'} detail={latestLoan ? `${latestLoan.month} · 年内累计 ${formatAmount(latestLoan.accumulate)}` : '等待数据'} hint={liquidityHints.loan} />
+					<SummaryCard icon={<Percent size={17} />} label="LPR（1 年 / 5 年以上）" value={latestLPR ? `${formatRate(latestLPR.one_year)} / ${formatRate(latestLPR.five_year)}` : '--'} detail={latestLPR ? `${latestLPR.date} 报价` : '等待数据'} hint={liquidityHints.lpr} />
 				</section>
 
 				{buffett && <BuffettPanel indicator={buffett} />}
@@ -51,7 +53,7 @@ export function LiquidityView({ board, meta }: Props) {
 					<header>
 						<div>
 							<span>{metric === 'money' ? 'MONEY SUPPLY' : 'RMB LOANS'}</span>
-							<h3>{metric === 'money' ? '货币供应量同比' : '人民币贷款月度增量'}</h3>
+							<h3>{metric === 'money' ? '货币供应量同比' : '人民币贷款月度增量'}<MetricHint text={metric === 'money' ? liquidityHints.m2 : liquidityHints.loan} /></h3>
 						</div>
 						<div className="liquidity-panel-head-right">
 							{metric === 'money' && <div className="market-margin-legend">
@@ -78,7 +80,7 @@ export function LiquidityView({ board, meta }: Props) {
 					<header>
 						<div>
 							<span>LPR</span>
-							<h3>贷款市场报价利率走势</h3>
+							<h3>贷款市场报价利率走势<MetricHint text={liquidityHints.lpr} /></h3>
 						</div>
 						<div className="market-margin-legend">
 							<span className="valuation-main">一年期</span>
@@ -92,8 +94,8 @@ export function LiquidityView({ board, meta }: Props) {
 	</div>;
 }
 
-function SummaryCard({ icon, label, value, detail }: { icon: ReactNode; label: string; value: string; detail: string }) {
-	return <article><i>{icon}</i><span><small>{label}</small><strong>{value}</strong><em>{detail}</em></span></article>;
+function SummaryCard({ icon, label, value, detail, hint }: { icon: ReactNode; label: string; value: string; detail: string; hint?: string }) {
+	return <article><i>{icon}</i><span><small>{label}{hint && <MetricHint text={hint} />}</small><strong>{value}</strong><em>{detail}</em></span></article>;
 }
 
 /** 巴菲特指数：总市值 ÷ TTM 名义 GDP。三条参考线来自书里的原话。 */
@@ -107,12 +109,12 @@ function BuffettPanel({ indicator }: { indicator: BuffettIndicator }) {
 		<header>
 			<div>
 				<span>BUFFETT INDICATOR</span>
-				<h3>巴菲特指数（沪深总市值 ÷ 名义 GDP）</h3>
+				<h3>巴菲特指数（沪深总市值 ÷ 名义 GDP）<MetricHint text={liquidityHints.buffett} /></h3>
 			</div>
 			<div className="market-margin-legend">
 				<span className="valuation-main">指数</span>
 				<span className="valuation-band">历史区间</span>
-				<span className="valuation-book">120% / 130% / 150% 参考线</span>
+				<span className="valuation-book" title={liquidityHints.buffettLines}>120% / 130% / 150% 参考线</span>
 			</div>
 		</header>
 		<div className="liquidity-buffett-readout">
@@ -123,7 +125,7 @@ function BuffettPanel({ indicator }: { indicator: BuffettIndicator }) {
 				{indicator.cap_month ? ` · 市值 ${indicator.cap_month}` : ''}
 				{indicator.gdp_quarter ? ` · GDP ${indicator.gdp_quarter}` : ''}
 			</span>
-			<em>
+			<em title={liquidityHints.buffettTtm}>
 				总市值 {formatAmount(indicator.cap)} ÷ TTM 名义 GDP {formatAmount(indicator.gdp_ttm)}
 			</em>
 		</div>

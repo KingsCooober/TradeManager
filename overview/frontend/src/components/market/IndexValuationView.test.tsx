@@ -82,4 +82,35 @@ describe('IndexValuationView', () => {
 		const loading = renderToStaticMarkup(<IndexValuationView board={null} meta={null} />);
 		expect(loading).not.toContain('核心指数估值对照');
 	});
+
+	it('explains every metric with a hover hint (指标解读)', () => {
+		const markup = renderToStaticMarkup(<IndexValuationView board={board()} meta={meta} />);
+		// 每张摘要卡与表格列头都带 ⓘ 提示
+		expect(markup).toContain('metric-hint');
+		expect(markup).toContain('指标说明：');
+		// 具体解读内容
+		for (const text of [
+			'无风险利率',
+			'市盈率（PE）＝ 指数总市值 ÷ 成分股净利润',
+			'市净率（PB）＝ 指数总市值 ÷ 成分股净资产',
+			'股息率 ＝ 成分股近 12 个月现金分红 ÷ 指数总市值',
+			'股债差 ＝ 股息率 − 10 年期国债收益率',
+			'0 分位＝历史最便宜',
+			'历史 P20–P80 区间',
+			'历史中位数 P50',
+		]) {
+			expect(markup).toContain(text);
+		}
+		// 图例也带 title 说明
+		expect(markup).toContain('过去大多数时间指标落在这一带');
+		expect(markup).toContain('一半时间比它高');
+	});
+
+	it('puts the hint bubble on metric labels without changing the value text', () => {
+		const markup = renderToStaticMarkup(<IndexValuationView board={board()} meta={meta} />);
+		// 指标名仍然原样在 <small> 里，ⓘ 是并列的 span，不把文案拼进标签
+		expect(markup).toContain('<small>上证50 PE 历史分位');
+		expect(markup).toContain('<small>上证50 股息率');
+		expect(markup).toContain('<small>10 年期国债收益率');
+	});
 });

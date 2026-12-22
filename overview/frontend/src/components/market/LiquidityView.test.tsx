@@ -63,4 +63,21 @@ describe('LiquidityView', () => {
 		const loading = renderToStaticMarkup(<LiquidityView board={null} meta={null} />);
 		expect(loading).not.toContain('货币供应量同比');
 	});
+
+	it('explains every liquidity metric with a hover hint (指标解读)', () => {
+		const markup = renderToStaticMarkup(<LiquidityView board={board()} meta={meta} />);
+		expect(markup).toContain('metric-hint');
+		expect(markup).toContain('指标说明：');
+		for (const text of [
+			'M2（广义货币）＝ 流通中现金',
+			'M1（狭义货币）＝ 流通中现金',
+			'人民币贷款当月新增',
+			'贷款市场报价利率：每月 20 日左右报价',
+			'巴菲特指数 ＝ 沪深两市总市值 ÷ TTM 名义 GDP',
+			'最近四个季度现价 GDP 合计',
+			'总市值超过 GDP 的 120% 要小心',
+		]) {
+			expect(markup).toContain(text);
+		}
+	});
 });

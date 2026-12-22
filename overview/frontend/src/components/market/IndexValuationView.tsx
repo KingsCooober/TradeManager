@@ -5,9 +5,12 @@ import {
 	bookBandPosition,
 	percentileBands,
 	spreadPercentileLabel,
+	valuationHints,
+	valuationLegendHints,
 	valuationLevel,
 	valuationLevelLabels,
 } from '../../lib/index-valuation';
+import { MetricHint } from './MetricHint';
 import { SourceNotice } from './MarketDataViews';
 import './index-valuation.css';
 
@@ -38,10 +41,10 @@ export function IndexValuationView({ board, meta }: Props) {
 					</nav>
 				</div>
 				<section className="market-flow-summary market-margin-summary">
-					<SummaryCard icon={<Landmark size={17} />} label="10 年期国债收益率" value={formatYield(board.bond_yield)} detail={board.bond_yield_date ? `${board.bond_yield_date} · 中债到期收益率` : '等待数据'} />
-					<SummaryCard icon={<Percent size={17} />} label={`${selected?.name || '--'} 股息率`} value={formatYield(selected?.dividend_yield)} detail={selected?.trade_date ? `${selected.trade_date} · 蛋卷估值口径` : '等待数据'} />
-					<SummaryCard icon={<Scale size={17} />} label="股债差（股息率 − 10Y 国债）" value={formatSpread(selected?.spread)} detail={`${spreadPercentileLabel(selected?.spread_percentile)}${typeof selected?.spread_percentile === 'number' ? ` · ${selected.spread_percentile.toFixed(0)} 分位` : ''}`} />
-					<SummaryCard icon={<Activity size={17} />} label={`${selected?.name || '--'} PE 历史分位`} value={formatPercentile(selected?.pe_percentile)} detail={`${valuationLevelLabels[valuationLevel(selected?.pe_percentile)]}${selected?.pe ? ` · PE ${selected.pe.toFixed(2)}` : ''}`} />
+					<SummaryCard icon={<Landmark size={17} />} label="10 年期国债收益率" value={formatYield(board.bond_yield)} detail={board.bond_yield_date ? `${board.bond_yield_date} · 中债到期收益率` : '等待数据'} hint={valuationHints.bondYield} />
+					<SummaryCard icon={<Percent size={17} />} label={`${selected?.name || '--'} 股息率`} value={formatYield(selected?.dividend_yield)} detail={selected?.trade_date ? `${selected.trade_date} · 蛋卷估值口径` : '等待数据'} hint={valuationHints.dividendYield} />
+					<SummaryCard icon={<Scale size={17} />} label="股债差（股息率 − 10Y 国债）" value={formatSpread(selected?.spread)} detail={`${spreadPercentileLabel(selected?.spread_percentile)}${typeof selected?.spread_percentile === 'number' ? ` · ${selected.spread_percentile.toFixed(0)} 分位` : ''}`} hint={valuationHints.spread} />
+					<SummaryCard icon={<Activity size={17} />} label={`${selected?.name || '--'} PE 历史分位`} value={formatPercentile(selected?.pe_percentile)} detail={`${valuationLevelLabels[valuationLevel(selected?.pe_percentile)]}${selected?.pe ? ` · PE ${selected.pe.toFixed(2)}` : ''}`} hint={valuationHints.pePercentile} />
 				</section>
 				<div className="index-valuation-selector" role="tablist" aria-label="选择指数">
 					{items.map((item) => <button type="button" role="tab" aria-selected={item.code === selected?.code} className={item.code === selected?.code ? 'active' : ''} key={item.code} onClick={() => setSelectedCode(item.code)}>
@@ -57,10 +60,10 @@ export function IndexValuationView({ board, meta }: Props) {
 							<h3>{selected.name} · {metric === 'pe' ? 'PE 历史走势与分位带' : '股债差历史（恒定派息近似）'}</h3>
 						</div>
 						<div className="market-margin-legend">
-							<span className="valuation-main">{metric === 'pe' ? 'PE' : '股债差'}</span>
-							<span className="valuation-band">历史 P20 / P80 区间</span>
-							<span className="valuation-median">历史中位 P50</span>
-							{metric === 'pe' && selected.book_pe_low != null && <span className="valuation-book">书内大底区</span>}
+							<span className="valuation-main" title={valuationLegendHints.main}>{metric === 'pe' ? 'PE' : '股债差'}</span>
+							<span className="valuation-band" title={valuationLegendHints.band}>历史 P20 / P80 区间</span>
+							<span className="valuation-median" title={valuationLegendHints.median}>历史中位 P50</span>
+							{metric === 'pe' && selected.book_pe_low != null && <span className="valuation-book" title={valuationLegendHints.book}>书内大底区</span>}
 						</div>
 					</header>
 					<ValuationChart item={selected} metric={metric} />
@@ -76,8 +79,8 @@ export function IndexValuationView({ board, meta }: Props) {
 	</div>;
 }
 
-function SummaryCard({ icon, label, value, detail, tone = '' }: { icon: ReactNode; label: string; value: string; detail: string; tone?: string }) {
-	return <article><i>{icon}</i><span><small>{label}</small><strong className={tone}>{value}</strong><em>{detail}</em></span></article>;
+function SummaryCard({ icon, label, value, detail, tone = '', hint }: { icon: ReactNode; label: string; value: string; detail: string; tone?: string; hint?: string }) {
+	return <article><i>{icon}</i><span><small>{label}{hint && <MetricHint text={hint} />}</small><strong className={tone}>{value}</strong><em>{detail}</em></span></article>;
 }
 
 type ChartPoint = { date: string; value: number; pe?: number; spread?: number; dividend?: number; bond?: number };
@@ -175,13 +178,13 @@ function ValuationTable({ items, selectedCode, onSelect }: { items: IndexValuati
 			<div className="index-valuation-table">
 				<div className="index-valuation-row head">
 					<span>指数</span>
-					<span>PE</span>
-					<span>PB</span>
-					<span>股息率</span>
-					<span>10Y 国债</span>
-					<span>股债差</span>
-					<span>PE 分位</span>
-					<span>股债差分位</span>
+					<span>PE<MetricHint text={valuationHints.pe} align="start" /></span>
+					<span>PB<MetricHint text={valuationHints.pb} align="start" /></span>
+					<span>股息率<MetricHint text={valuationHints.dividendYield} /></span>
+					<span>10Y 国债<MetricHint text={valuationHints.bondYield} /></span>
+					<span>股债差<MetricHint text={valuationHints.spread} /></span>
+					<span>PE 分位<MetricHint text={valuationHints.pePercentile} align="end" /></span>
+					<span>股债差分位<MetricHint text={valuationHints.spreadPercentile} align="end" /></span>
 				</div>
 				{items.map((item) => <button type="button" className={`index-valuation-row ${item.code === selectedCode ? 'active' : ''}`} key={item.code} aria-pressed={item.code === selectedCode} onClick={() => onSelect(item.code)}>
 					<span className="index-valuation-name">

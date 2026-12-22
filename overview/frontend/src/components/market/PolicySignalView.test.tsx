@@ -70,4 +70,23 @@ describe('PolicySignalView', () => {
 		const loading = renderToStaticMarkup(<PolicySignalView board={null} meta={null} />);
 		expect(loading).not.toContain('政策事件时间线');
 	});
+
+	it('explains every policy metric with a hover hint (指标解读)', () => {
+		const markup = renderToStaticMarkup(<PolicySignalView board={board()} meta={meta} />);
+		expect(markup).toContain('metric-hint');
+		expect(markup).toContain('指标说明：');
+		for (const text of [
+			'把近 12 个月里降准/降息（宽松）与提准/加息（收紧）的次数放在一起比',
+			'存款准备金率：央行要求商业银行按存款比例缴存的准备金',
+			'贷款市场报价利率（LPR）：下调 ＝ 降息 ＝ 宽松',
+			'居民消费价格指数同比：衡量居民消费端的价格涨幅',
+			'工业生产者出厂价格指数同比：衡量企业出厂端价格',
+			'采购经理指数：50 为荣枯线',
+			'国内生产总值同比，国家统计局季度累计口径',
+		]) {
+			expect(markup).toContain(text);
+		}
+		// 事件时间线里的事件类型也带 title 提示
+		expect(markup).toContain('title="存款准备金率：央行要求');
+	});
 });

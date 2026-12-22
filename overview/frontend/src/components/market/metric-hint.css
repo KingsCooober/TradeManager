@@ -1,0 +1,38 @@
+/* 指标解释提示：指标名旁的小 ⓘ + 悬停/聚焦浮层。
+   组件级 CSS，只服务 .metric-hint。 */
+
+.metric-hint { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 15px; height: 15px; margin-left: 4px; border-radius: 50%; color: var(--theme-subtle, #93a0af); cursor: help; vertical-align: middle; }
+.metric-hint:hover,
+.metric-hint:focus-visible { color: var(--theme-blue, #2476d2); }
+.metric-hint:focus-visible { outline: 1px solid var(--theme-blue, #2476d2); outline-offset: 1px; }
+
+.metric-hint-bubble { position: absolute; top: calc(100% + 6px); left: 50%; z-index: 30; display: none; width: max-content; max-width: 320px; padding: 8px 10px; border: 1px solid var(--theme-line, #cbd8e5); border-radius: 8px; background: var(--theme-glass, rgba(255, 255, 255, .98)); box-shadow: 0 10px 24px var(--theme-shadow, rgba(41, 65, 90, .16)); color: var(--theme-muted, #68798d); font-family: var(--font-ui); font-size: var(--fs-desc); font-weight: 400; line-height: var(--lh-snug); letter-spacing: normal; text-align: left; white-space: normal; transform: translateX(-50%); pointer-events: none; }
+
+/* 靠左的列（如表格第一列旁的指标）不许把浮层顶出容器，改左对齐。 */
+.metric-hint.align-start .metric-hint-bubble { left: 0; transform: none; }
+/* 靠右的列（表格末尾几列）同理改右对齐，避免被滚动容器裁掉。 */
+.metric-hint.align-end .metric-hint-bubble { right: 0; left: auto; transform: none; }
+
+/* 悬停或键盘聚焦时显示；:focus-within 兜住内部元素获焦的情况。 */
+.metric-hint:hover .metric-hint-bubble,
+.metric-hint:focus-visible .metric-hint-bubble,
+.metric-hint:focus-within .metric-hint-bubble { display: block; }
+
+/* 表格行是 <button>，ⓘ 放在里面时仍要能悬停/聚焦。 */
+button .metric-hint { pointer-events: auto; }
+
+/* 估值表在 ~1370px 以下会出现横向滚动，滚动容器（overflow:auto）会连带裁切纵向溢出，
+   越靠右的列头越容易被边界裁掉。这一档起把列头提示改成贴底通栏：位置与锚点无关，
+   一定在视口内，也不再受容器裁剪。 */
+@media (max-width: 1400px) {
+	.index-valuation-row.head .metric-hint-bubble,
+	.index-valuation-row.head .metric-hint.align-start .metric-hint-bubble,
+	.index-valuation-row.head .metric-hint.align-end .metric-hint-bubble { position: fixed; top: auto; right: 12px; bottom: 14px; left: 12px; width: auto; max-width: none; transform: none; }
+}
+
+/* 窄屏：所有气泡都改贴底通栏，避免居中定位顶出视口。 */
+@media (max-width: 720px) {
+	.metric-hint-bubble,
+	.metric-hint.align-start .metric-hint-bubble,
+	.metric-hint.align-end .metric-hint-bubble { position: fixed; top: auto; right: 12px; bottom: 14px; left: 12px; width: auto; max-width: none; transform: none; }
+}
