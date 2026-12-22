@@ -75,6 +75,7 @@ import { useThemeKLines } from './lib/use-theme-klines';
 import { ThemeIndexPanel } from './components/ThemeIndexPanel';
 import { KLinePanel } from './components/market/KLinePanel';
 import { CockpitWorkspace } from './components/CockpitWorkspace';
+import { WatchButton } from './components/WatchButton';
 
 // 工作台按需加载：首屏只装总控台（默认页），其余 8 个工作台切到时才拉各自的 chunk。
 // 之前全量打在一个 1.18MB 的 bundle 里，境内小水管首屏明显吃亏。
@@ -620,7 +621,7 @@ export function App() {
 							<table className="stock-table">
 								<thead>
 									<tr>
-										<th>身份</th><th>股票</th><th>阶段</th><th>领导力</th><th>可交易</th><th>近5日</th><th>当日</th><th>所属细分</th>
+										<th>身份</th><th>股票</th><th>阶段</th><th>领导力</th><th>可交易</th><th>近5日</th><th>当日</th><th>所属细分</th><th>关注</th>
 									</tr>
 								</thead>
 								<tbody>
@@ -642,6 +643,7 @@ export function App() {
 											<td className={metricsReady ? toneForValue(stock.metrics.return_5d) : undefined}>{metricsReady ? formatPercent(stock.metrics.return_5d) : <MetricPending failed={metricsFailed} />}</td>
 											<td className={toneForValue(stock.change_percent)}>{stock.live || stock.price > 0 ? formatPercent(stock.change_percent) : '--'}</td>
 											<td><span className="node-tags">{stock.nodes.slice(0, 2).join(' / ')}</span></td>
+											<td className="stock-watch-cell"><WatchButton config={config} symbol={stock.symbol} name={stock.name} compact /></td>
 										</tr>
 									})}
 									{themeState === 'loading' && !visibleStocks.length && <TableSkeleton />}
@@ -670,9 +672,12 @@ export function App() {
 								<small>{selectedStock?.symbol || '--'}</small>
 							</div>
 							{selectedStock && (
-								<div className={`quote-block ${toneForValue(selectedStock.change_percent)}`}>
-									<strong>{selectedStock.price > 0 ? formatNumber(selectedStock.price) : '--'}</strong>
-									<span>{selectedStock.live || selectedStock.price > 0 ? formatPercent(selectedStock.change_percent) : '--'}</span>
+								<div className="detail-heading-side">
+									<WatchButton config={config} symbol={selectedStock.symbol} name={selectedStock.name} compact />
+									<div className={`quote-block ${toneForValue(selectedStock.change_percent)}`}>
+										<strong>{selectedStock.price > 0 ? formatNumber(selectedStock.price) : '--'}</strong>
+										<span>{selectedStock.live || selectedStock.price > 0 ? formatPercent(selectedStock.change_percent) : '--'}</span>
+									</div>
 								</div>
 							)}
 						</div>

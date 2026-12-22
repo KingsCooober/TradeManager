@@ -133,3 +133,85 @@ func TestWatchlistMomentum5SkipsShortSeries(t *testing.T) {
 		t.Fatalf("日线不足时应留空：%+v", items)
 	}
 }
+
+// canonicalWatchRealtime 模拟真实实时源：无论传进去的是裸 6 位还是带后缀，
+// 返回的 Quote.Symbol 都是规范化后的带后缀代码（新浪/腾讯实现如此）。
+type canonicalWatchRealtime struct{ requested []string }
+
+func (c *canonicalWatchRealtime) Realtime(_ context.Context, symbols []string) ([]foundation.Quote, error) {
+	c.requested = append(c.requested, symbols...)
+	quotes := make([]foundation.Quote, 0, len(symbols))
+	for _, symbol := range symbols {
+		normalized, err := foundation.NormalizeSymbol(symbol)
+		if err != nil {
+			continue
+		}
+		quotes = append(quotes, foundation.Quote{Symbol: normalized.Canonical, Name: "测试" + normalized.RawCode, Price: 12.34, ChangePercent: 1.23})
+	}
+	return quotes, nil
+}
+
+func TestWatchlistRealtimeFallbackMatchesCanonicalQuoteForBareCode(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	if err := store.AddWatchlist(ctx, "600519", "贵州茅台", ""); err != nil {
+		t.Fatalf("写入关注仓不应报错：%v", err)
+	}
+	rt := &canonicalWatchRealtime{}
+	engine := &Engine{store: store, realtime: rt, now: func() time.Time { return time.Now() }}
+	items, err := engine.Watchlist(ctx)
+	if err != nil {
+		t.Fatalf("关注仓不应报错：%v", err)
+	}
+	if len(items) != 1 || !items[0].HaveQuote || items[0].Last != 12.34 || items[0].ChangePercent == nil || *items[0].ChangePercent != 1.23 {
+		t.Fatalf("裸 6 位代码也要能对上实时源的规范代码：%+v", items)
+	}
+}
+
+func TestWatchlistStoreDedupesBareAndSuffixedSymbols(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	// 同一只票先以裸 6 位写入（批量粘贴/题材库卡片），再以规范代码写入（监控搜索）。
+	if err := store.AddWatchlist(ctx, "600519", "贵州茅台", "旧备注"); err != nil {
+		t.Fatalf("写入不应报错：%v", err)
+	}
+	if err := store.AddWatchlist(ctx, "600519.SH", "贵州茅台", ""); err != nil {
+		t.Fatalf("写入不应报错：%v", err)
+	}
+	entries, err := store.ListWatchlist(ctx)
+	if err != nil {
+		t.Fatalf("列出不应报错：%v", err)
+	}
+	if len(entries) != 1 || entries[0].Symbol != "600519.SH" {
+		t.Fatalf("同一只票的不同写法应归一成一行：%+v", entries)
+	}
+	// 裸 6 位删除也要删得掉规范代码那一行。
+	if err := store.RemoveWatchlist(ctx, "600519"); err != nil {
+		t.Fatalf("移除不应报错：%v", err)
+	}
+	if entries, _ := store.ListWatchlist(ctx); len(entries) != 0 {
+		t.Fatalf("按裸代码移除应清掉规范代码行：%+v", entries)
+	}
+}
+
+func TestEngineAddWatchlistFillsNameForBareCode(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	engine := &Engine{
+		store: store,
+		snapBySymbol: map[string]foundation.MarketSnapshotRow{
+			"600519.SH": {Symbol: "600519.SH", Name: "贵州茅台", Price: 1500},
+		},
+		now: func() time.Time { return time.Now() },
+	}
+	if err := engine.AddWatchlist(ctx, "600519", "", ""); err != nil {
+		t.Fatalf("加入不应报错：%v", err)
+	}
+	entries, err := store.ListWatchlist(ctx)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("应写入 1 条：%+v err=%v", entries, err)
+	}
+	if entries[0].Symbol != "600519.SH" || entries[0].Name != "贵州茅台" {
+		t.Fatalf("裸代码应归一并按快照补名：%+v", entries[0])
+	}
+}

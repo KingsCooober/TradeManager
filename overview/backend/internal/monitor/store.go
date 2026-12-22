@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"easy-stock/backend/internal/foundation"
 	"easy-stock/backend/internal/sqliteutil"
 )
 
@@ -971,30 +972,46 @@ func (s *Store) ListWatchlist(ctx context.Context) ([]WatchEntry, error) {
 
 // AddWatchlist 加入一支标的；已存在时更新名称与备注（幂等）。
 func (s *Store) AddWatchlist(ctx context.Context, symbol, name, note string) error {
-	symbol = strings.TrimSpace(symbol)
-	if symbol == "" {
+	raw := strings.TrimSpace(symbol)
+	canonical := canonicalWatchSymbol(symbol)
+	if canonical == "" {
 		return errors.New("标的代码不能为空")
+	}
+	// 旧数据可能存的是裸 6 位 / sh600519 这类写法：先按原样清理掉同一只票的旧行，
+	// 再写规范代码，避免关注仓里同一只票出现两行（"600519" 与 "600519.SH"）。
+	if raw != "" && raw != canonical {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM monitor_watchlist WHERE symbol=?`, raw); err != nil {
+			return err
+		}
 	}
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO monitor_watchlist (symbol,name,note,created_at) VALUES (?,?,?,?)
 		ON CONFLICT(symbol) DO UPDATE SET name=excluded.name,
 			note=CASE WHEN excluded.note='' THEN monitor_watchlist.note ELSE excluded.note END`,
-		symbol, strings.TrimSpace(name), strings.TrimSpace(note), writeTime(utcNow()))
+		canonical, strings.TrimSpace(name), strings.TrimSpace(note), writeTime(utcNow()))
 	return err
 }
 
 // UpdateWatchlistNote 二次编辑备注：直接覆盖（空串即清空），
 // 与 AddWatchlist 的「空备注不覆盖」upsert 语义刻意区分。
 func (s *Store) UpdateWatchlistNote(ctx context.Context, symbol, note string) error {
-	symbol = strings.TrimSpace(symbol)
-	if symbol == "" {
+	raw := strings.TrimSpace(symbol)
+	canonical := canonicalWatchSymbol(symbol)
+	if canonical == "" {
 		return errors.New("标的代码不能为空")
 	}
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE monitor_watchlist SET note=? WHERE symbol=?`,
-		strings.TrimSpace(note), symbol)
+		strings.TrimSpace(note), canonical)
 	if err != nil {
 		return err
+	}
+	// 旧数据里同一只票可能还是裸代码写法，按原样再试一次。
+	if affected, _ := res.RowsAffected(); affected == 0 && raw != "" && raw != canonical {
+		res, err = s.db.ExecContext(ctx, `UPDATE monitor_watchlist SET note=? WHERE symbol=?`, strings.TrimSpace(note), raw)
+		if err != nil {
+			return err
+		}
 	}
 	if affected, _ := res.RowsAffected(); affected == 0 {
 		return errors.New("关注仓里没有这只标的")
@@ -1004,7 +1021,14 @@ func (s *Store) UpdateWatchlistNote(ctx context.Context, symbol, note string) er
 
 // RemoveWatchlist 移除一支标的；不存在也不报错（幂等）。
 func (s *Store) RemoveWatchlist(ctx context.Context, symbol string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM monitor_watchlist WHERE symbol=?`, strings.TrimSpace(symbol))
+	raw := strings.TrimSpace(symbol)
+	canonical := canonicalWatchSymbol(symbol)
+	if raw == "" || raw == canonical {
+		_, err := s.db.ExecContext(ctx, `DELETE FROM monitor_watchlist WHERE symbol=?`, canonical)
+		return err
+	}
+	// 规范代码与旧写法一并删除：前端各页面传的是规范代码，但旧数据可能是裸 6 位。
+	_, err := s.db.ExecContext(ctx, `DELETE FROM monitor_watchlist WHERE symbol IN (?, ?)`, canonical, raw)
 	return err
 }
 
@@ -1012,4 +1036,20 @@ func (s *Store) RemoveWatchlist(ctx context.Context, symbol string) error {
 func (s *Store) ClearWatchlist(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM monitor_watchlist`)
 	return err
+}
+
+// canonicalWatchSymbol 把关注仓里的代码统一成规范形式（600519.SH / 00700.HK）。
+// 各页面传入的写法不一：监控搜索给的是带后缀的规范代码，题材库卡片只有 6 位
+// code，批量粘贴也可能是裸 6 位或 sh600519。不归一的话，同一只票在关注仓里会
+// 出现两行（600519 与 600519.SH），删除时也只删得掉其中一行。
+// 不是可识别代码的字符串（如板块/题材代码）原样保留，保持旧行为。
+func canonicalWatchSymbol(symbol string) string {
+	trimmed := strings.TrimSpace(symbol)
+	if trimmed == "" {
+		return ""
+	}
+	if normalized, err := foundation.NormalizeSymbol(trimmed); err == nil {
+		return normalized.Canonical
+	}
+	return trimmed
 }

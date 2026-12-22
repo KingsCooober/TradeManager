@@ -78,6 +78,7 @@ import { StockResearchSetupDialog, type ResearchSetupOptions } from './StockRese
 import { ETFAnalysisReport, etfSnapshotText } from './ETFAnalysisReport';
 import { StockResearchTradingLogic } from './StockResearchTradingLogic';
 import { StockAnalysisErrorBoundary } from './StockAnalysisErrorBoundary';
+import { WatchButton } from './WatchButton';
 
 export type StockAIWorkspaceMode = 'analysis' | 'expectation' | 'risk';
 
@@ -464,7 +465,7 @@ export function StockAIAnalysisWorkspace({ config, refreshKey, mode, onModeChang
 						<div className="stock-ai-result">
 							<div className="stock-ai-export-sheet" ref={exportRef}>
 								<AnalysisExportHeader analysis={analysis} mode={mode} />
-								{analysis.instrument_type === 'etf' ? <ETFAnalysisReport analysis={analysis} view={mode === 'analysis' ? 'research' : mode} copied={copied} exporting={exporting} onRefresh={() => requestAnalysis(analysis.symbol)} onExport={() => void exportLongImage()} onCopy={() => void copyPlan()} verification={research.job?.id === analysis.analysis_id ? research.job?.verification : undefined} verifying={research.verifying} onVerify={research.job?.id === analysis.analysis_id ? () => void research.verify() : undefined} /> : <><AnalysisVerdict analysis={analysis} copied={copied} exporting={exporting} onRefresh={() => requestAnalysis(analysis.symbol)} onExport={() => void exportLongImage()} onCopy={() => void copyPlan()} onOpenSettings={onOpenSettings} />
+								{analysis.instrument_type === 'etf' ? <ETFAnalysisReport analysis={analysis} view={mode === 'analysis' ? 'research' : mode} copied={copied} exporting={exporting} onRefresh={() => requestAnalysis(analysis.symbol)} onExport={() => void exportLongImage()} onCopy={() => void copyPlan()} verification={research.job?.id === analysis.analysis_id ? research.job?.verification : undefined} verifying={research.verifying} onVerify={research.job?.id === analysis.analysis_id ? () => void research.verify() : undefined} /> : <><AnalysisVerdict analysis={analysis} config={config} copied={copied} exporting={exporting} onRefresh={() => requestAnalysis(analysis.symbol)} onExport={() => void exportLongImage()} onCopy={() => void copyPlan()} onOpenSettings={onOpenSettings} />
 									{analysis.research_report ? <>
 										{mode === 'analysis' && <details className="stock-research-quantitative" open><summary>量化基线与行情数据 · {analysis.scorecard.overall} 分</summary><FullAnalysisView analysis={analysis} /></details>}
 										{mode === 'analysis' && <StockResearchTradingLogic key={analysis.analysis_id || analysis.research_report.generated_at} report={analysis.research_report} />}
@@ -711,8 +712,9 @@ function StockAIEmpty({ onSelect }: { onSelect: (symbol: string) => void }) {
 	);
 }
 
-function AnalysisVerdict({ analysis, copied, exporting, onRefresh, onExport, onCopy, onOpenSettings }: {
+function AnalysisVerdict({ analysis, config, copied, exporting, onRefresh, onExport, onCopy, onOpenSettings }: {
 	analysis: StockAIAnalysis;
+	config: BackendConfig | null;
 	copied: boolean;
 	exporting: boolean;
 	onRefresh: () => void;
@@ -727,6 +729,7 @@ function AnalysisVerdict({ analysis, copied, exporting, onRefresh, onExport, onC
 				<span>{analysis.symbol}</span>
 				<h2>{analysis.name}</h2>
 				<div className="stock-ai-quote"><strong>{formatPrice(analysis.quote.price)}</strong><em className={analysis.quote.change_percent >= 0 ? 'up' : 'down'}>{signedPercent(analysis.quote.change_percent)}</em></div>
+				<div className="stock-ai-identity-watch"><WatchButton config={config} symbol={analysis.symbol} name={analysis.name} compact /></div>
 			</div>
 			<div className="stock-ai-conclusion">
 				<div className="stock-ai-tags"><span>{analysis.action_plan.decision_label || analysis.profile.type_label}</span>{analysis.research_report ? <span>AI研究 · 量化基线独立保留</span> : <><span>{analysis.profile.price_phase}</span><span>{analysis.profile.market_role}</span><span>{analysis.scorecard.direction} · {analysis.scorecard.grade}</span></>}</div>

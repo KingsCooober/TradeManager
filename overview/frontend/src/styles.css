@@ -1569,11 +1569,18 @@ a:focus-visible {
 	padding: 8px 12px;
 	border-bottom: 1px solid var(--line-soft);
 	overflow: hidden;
-	/* 表头与列内容统一居中；各列按同一比例分宽，避免同类列一宽一窄显得偏 */
+	/* 表头与列内容统一居中；各列按同一比例分宽，避免同类列一宽一窄显得偏
+	 * （9 列：身份/股票/阶段/领导力/可交易/近5日/当日/所属细分/关注） */
 	text-align: center;
 	vertical-align: middle;
 	white-space: nowrap;
-	width: 12.5%;
+	width: 11.11%;
+}
+
+/* 关注列：按钮居中，不做成整列粗体数字。 */
+.stock-table td.stock-watch-cell {
+	padding-inline: 6px;
+	font-weight: 400;
 }
 
 .stock-table th {
@@ -1843,6 +1850,16 @@ a:focus-visible {
 .detail-heading > div:first-child {
 	display: grid;
 	gap: 3px;
+}
+
+/* 详情标题右侧：关注按钮 + 报价块并排，窄屏时自动换行不挤掉标题。 */
+.detail-heading-side {
+	display: flex;
+	flex: 0 0 auto;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
 }
 
 .detail-heading span,
@@ -3177,6 +3194,57 @@ a:focus-visible {
 }
 
 .limit-watch-button.compact { padding: 2px 7px; font-size: var(--fs-desc); }
+
+/* 通用「关注」按钮（个股走势弹窗 / 题材雷达 / 龙虎榜 / 资金流 / 个股分析）：
+ * 与连板梯队的 .limit-watch-button 同一套视觉，写在通用类上方便跨页面复用。 */
+.watch-button {
+	display: inline-flex;
+	align-items: center;
+	flex: 0 0 auto;
+	gap: 3px;
+	padding: 3px 9px;
+	border: 1px solid var(--theme-blue, #175ea9);
+	border-radius: 999px;
+	background: var(--theme-blue, #175ea9);
+	color: #fff;
+	font-size: var(--fs-caption);
+	font-weight: 700;
+	line-height: var(--lh-metric);
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background .12s ease, border-color .12s ease, opacity .12s ease;
+}
+
+.watch-button:hover:not(:disabled),
+.watch-button:focus-visible {
+	background: var(--theme-blue-solid, #0d4f94);
+	border-color: var(--theme-blue-solid, #0d4f94);
+	outline: none;
+}
+
+.watch-button:active:not(:disabled) { opacity: .85; }
+
+.watch-button:disabled { cursor: default; opacity: .7; }
+
+/* 已在关注仓：收敛成静态标记，避免同一只票「这里能加、右键却是删除」。 */
+.watch-button.is-watched {
+	border-color: var(--line);
+	background: var(--surface-2, #eef3f8);
+	color: var(--muted);
+	font-weight: 600;
+	cursor: default;
+}
+
+.watch-button.compact { padding: 2px 7px; font-size: var(--fs-desc); }
+
+/* 个股走势弹窗头部：标题 + 关注 + 报价 + 关闭 */
+.stock-peek-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; }
+
+/* 连板页 K 线 / 龙虎榜弹窗头部：关注按钮与关闭按钮并排 */
+.modal-header-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; }
+
+/* 个股分析结论头部：身份区里多一行关注按钮 */
+.stock-ai-identity-watch { margin-top: 6px; }
 
 .advance-list,
 .concept-heat-list { gap: 12px; }
@@ -7353,14 +7421,17 @@ a:focus-visible {
 .market-data-table.momentum > header,
 .market-data-table.momentum > article { grid-template-columns: repeat(7, minmax(88px, 1fr)); }
 .market-data-table.flow.sector > header,
-.market-data-table.flow.sector > article { grid-template-columns: repeat(8, minmax(84px, 1fr)); }
+.market-data-table.flow.sector > article { grid-template-columns: repeat(8, minmax(84px, 1fr)) 96px; }
 .market-data-table.members > header,
 .market-data-table.members > article { grid-template-columns: 56px repeat(4, minmax(120px, 1fr)); min-width: 720px; }
 .market-data-table.members > article > span:first-child { display: block; color: var(--theme-subtle, #a0abb7); font-family: inherit; }
 .market-data-table.members > article > span { color: var(--theme-muted, #68798d); }
 .market-data-table.members > article > strong { overflow: hidden; color: var(--theme-text, #34475d); font-family: inherit; text-overflow: ellipsis; white-space: nowrap; }
 .market-data-table.flow.stock > header,
-.market-data-table.flow.stock > article { grid-template-columns: repeat(9, minmax(84px, 1fr)); min-width: 1080px; }
+.market-data-table.flow.stock > article { grid-template-columns: repeat(9, minmax(84px, 1fr)) 96px; min-width: 1176px; }
+/* 操作列（关注按钮）：表头与按钮居中，行内不换行。 */
+.market-data-watch-cell { display: flex; align-items: center; justify-content: center; }
+.market-billboard-card-actions { display: flex; align-items: center; gap: 10px; }
 .market-data-table > article > span:first-child { display: grid; grid-template-columns: 27px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; }
 .market-data-table > article > span:first-child > i { color: var(--theme-subtle, #a0abb7); font-style: normal; }
 .market-data-table > article > span:first-child > span { display: grid; gap: 3px; min-width: 0; }

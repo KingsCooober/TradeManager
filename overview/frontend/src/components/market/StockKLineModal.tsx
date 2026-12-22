@@ -2,6 +2,7 @@ import { type ReactNode, createContext, useCallback, useContext, useEffect, useS
 import { createPortal } from 'react-dom';
 import { AlertTriangle, LoaderCircle, X } from 'lucide-react';
 import { type BackendConfig, type KLine, requestJSON } from '../../lib/backend';
+import { WatchButton } from '../WatchButton';
 import { KLinePanel } from './KLinePanel';
 
 /**
@@ -18,10 +19,18 @@ import { KLinePanel } from './KLinePanel';
 type StockPeekTarget = { symbol: string; name?: string };
 
 const StockPeekContext = createContext<(symbol: string, name?: string) => void>(() => {});
+// 弹窗背后的行情总览/题材库并不逐层传 config，但它们的行内「关注」按钮需要它。
+// 与 openStock 一样挂在同一个 Provider 上，省掉一串 onWatch prop。
+const StockPeekConfigContext = createContext<BackendConfig | null>(null);
 
 /** 在任意组件里拿到「打开个股走势」的入口：const openStock = useStockPeek() */
 export function useStockPeek() {
 	return useContext(StockPeekContext);
+}
+
+/** 拿 StockPeekProvider 的 config（在它的子树里才会返回非空）。 */
+export function useStockPeekConfig() {
+	return useContext(StockPeekConfigContext);
 }
 
 /** 近两年 ≈ 486 个交易日，取 500；quotes/kline 后端无上限，500 与 index-series 的最大 limit 对齐 */
@@ -39,8 +48,10 @@ export function StockPeekProvider({ config, children }: { config: BackendConfig 
 		setTarget({ symbol: clean, name: (name || '').trim() || undefined });
 	}, []);
 	return <StockPeekContext.Provider value={open}>
-		{children}
-		{target ? <StockKLineModal config={config} target={target} onClose={() => setTarget(null)} /> : null}
+		<StockPeekConfigContext.Provider value={config}>
+			{children}
+			{target ? <StockKLineModal config={config} target={target} onClose={() => setTarget(null)} /> : null}
+		</StockPeekConfigContext.Provider>
 	</StockPeekContext.Provider>;
 }
 
@@ -125,7 +136,10 @@ function StockKLineModal({ config, target, onClose }: { config: BackendConfig | 
 					</em>
 					<small>区间涨跌</small>
 				</div> : null}
-				<button type="button" className="stock-peek-close" onClick={onClose} aria-label="关闭"><X size={18} /></button>
+				<div className="stock-peek-actions">
+					<WatchButton config={config} symbol={target.symbol} name={target.name} />
+					<button type="button" className="stock-peek-close" onClick={onClose} aria-label="关闭"><X size={18} /></button>
+				</div>
 			</header>
 			<div className="stock-peek-body">
 				{state === 'loading' ? <div className="stock-peek-state"><LoaderCircle className="spin" size={20} /><span>正在读取近两年日线…</span></div> : null}

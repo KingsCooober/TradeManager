@@ -18,7 +18,8 @@ import {
 import { type MouseEvent as ReactMouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageContent } from '../MarkdownContent';
 import { KLinePanel } from './KLinePanel';
-import { useStockPeek } from './StockKLineModal';
+import { useStockPeek, useStockPeekConfig } from './StockKLineModal';
+import { WatchButton } from '../WatchButton';
 import type {
 	MarketBillboardItem,
 	MarketBillboardDetail,
@@ -365,6 +366,7 @@ function paddedExtent(values: number[]) {
 
 function SectorFundFlowTable({ items, meta }: { items: MarketFundFlow[]; meta: SourceMeta | null }) {
 	const openStock = useStockPeek();
+	const config = useStockPeekConfig();
 	const netAvailable = hasField(meta, 'net_inflow');
 	const fallbackMainAvailable = hasField(meta, 'main_net_inflow');
 	const [sortState, setSortState] = useTableSort<SortState>('sector-fund-flow', { key: 'net_value', direction: 'desc' });
@@ -379,6 +381,7 @@ function SectorFundFlowTable({ items, meta }: { items: MarketFundFlow[]; meta: S
 		<SortButton label="净流入" active={sortState.key === 'net_value'} direction={sortState.direction} disabled={!netAvailable && !fallbackMainAvailable} onClick={() => toggleSort('net_value', netAvailable || fallbackMainAvailable)} />
 		<SortButton label="净流入率" active={sortState.key === 'net_inflow_ratio'} direction={sortState.direction} disabled={!hasField(meta, 'net_inflow_ratio')} onClick={() => toggleSort('net_inflow_ratio', hasField(meta, 'net_inflow_ratio'))} />
 		<SortButton label="领涨标的" active={sortState.key === 'leader_name'} direction={sortState.direction} disabled={!hasField(meta, 'leader_name')} onClick={() => toggleSort('leader_name', hasField(meta, 'leader_name'), 'asc')} />
+		<span>操作</span>
 	</header>{sortedItems.map((item, index) => {
 		const netValue = netAvailable ? item.net_inflow : item.main_net_inflow;
 		const netValueAvailable = netAvailable || fallbackMainAvailable;
@@ -394,12 +397,16 @@ function SectorFundFlowTable({ items, meta }: { items: MarketFundFlow[]; meta: S
 				// 行业榜里的领涨标的也是个股，点开能直接看它走势
 				? <button type="button" className="stock-peek-name inline" title={`查看 ${item.leader_name} 近两年走势`} onClick={() => openStock(item.leader_symbol || '', item.leader_name)}><strong>{item.leader_name}</strong><small>{item.leader_symbol} · {formatPercent(item.leader_change_percent)}</small></button>
 				: <><strong>{item.leader_name || '--'}</strong><small>{item.leader_symbol || ''}{item.leader_name ? ` · ${formatPercent(item.leader_change_percent)}` : ''}</small></>) : <small>--</small>}</span>
+			{item.leader_name && item.leader_symbol
+				? <span className="market-data-watch-cell"><WatchButton config={config} symbol={item.leader_symbol} name={item.leader_name} compact /></span>
+				: <span className="market-data-watch-cell">--</span>}
 		</article>;
 	})}</div>;
 }
 
 function StockFundFlowTable({ items, meta }: { items: MarketFundFlow[]; meta: SourceMeta | null }) {
 	const [sortState, setSortState] = useTableSort<SortState>('stock-fund-flow', { key: 'net_inflow', direction: 'desc' });
+	const config = useStockPeekConfig();
 	const sortedItems = useMemo(() => [...items].sort((a, b) => compareSortValues(stockSortValue(a, sortState.key, meta), stockSortValue(b, sortState.key, meta), sortState.direction)), [items, meta, sortState]);
 	const toggleSort = (key: string, available = true, defaultDirection: SortDirection = 'desc') => { if (available) setSortState((current) => nextSortState(current, key, defaultDirection)); };
 	return <div className="market-data-table flow stock" data-tt-grid="stock-fund-flow" data-tt-sort-mode="react"><header>
@@ -412,6 +419,7 @@ function StockFundFlowTable({ items, meta }: { items: MarketFundFlow[]; meta: So
 		<SortButton label="主力净流入率" active={sortState.key === 'main_net_inflow_ratio'} direction={sortState.direction} disabled={!hasField(meta, 'main_net_inflow_ratio')} onClick={() => toggleSort('main_net_inflow_ratio', hasField(meta, 'main_net_inflow_ratio'))} />
 		<SortButton label="散户净流入" active={sortState.key === 'retail_net_inflow'} direction={sortState.direction} disabled={!hasField(meta, 'retail_net_inflow')} onClick={() => toggleSort('retail_net_inflow', hasField(meta, 'retail_net_inflow'))} />
 		<SortButton label="散户净流入率" active={sortState.key === 'retail_net_inflow_ratio'} direction={sortState.direction} disabled={!hasField(meta, 'retail_net_inflow_ratio')} onClick={() => toggleSort('retail_net_inflow_ratio', hasField(meta, 'retail_net_inflow_ratio'))} />
+		<span>操作</span>
 	</header>{sortedItems.map((item, index) => <article
 		key={`${item.dimension}-${item.code}`}
 		data-stock-row={item.symbol ? 'fund-flow' : undefined}
@@ -427,6 +435,7 @@ function StockFundFlowTable({ items, meta }: { items: MarketFundFlow[]; meta: So
 		<em className={availableTone(item.main_net_inflow_ratio, hasField(meta, 'main_net_inflow_ratio'))}>{formatAvailable(item.main_net_inflow_ratio, hasField(meta, 'main_net_inflow_ratio'), formatPercent)}</em>
 		<strong className={availableTone(item.retail_net_inflow, hasField(meta, 'retail_net_inflow'))}>{formatAvailable(item.retail_net_inflow, hasField(meta, 'retail_net_inflow'), moneyCell)}</strong>
 		<em className={availableTone(item.retail_net_inflow_ratio, hasField(meta, 'retail_net_inflow_ratio'))}>{formatAvailable(item.retail_net_inflow_ratio, hasField(meta, 'retail_net_inflow_ratio'), formatPercent)}</em>
+		<span className="market-data-watch-cell"><WatchButton config={config} symbol={item.symbol || ''} name={item.name} compact /></span>
 	</article>)}</div>;
 }
 
@@ -453,6 +462,7 @@ export function BillboardView({ items, tradeDate, onTradeDate, meta, details, on
 	const [query, setQuery] = useState('');
 	const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
 	const openStock = useStockPeek();
+	const config = useStockPeekConfig();
 	const visible = items.filter((item) => !query || `${item.name}${item.symbol}${item.reason}`.toLowerCase().includes(query.toLowerCase()));
 	const netTotal = items.reduce((sum, item) => sum + item.net_amount, 0);
 	useEffect(() => setExpandedKeys(new Set()), [items]);
@@ -483,7 +493,12 @@ export function BillboardView({ items, tradeDate, onTradeDate, meta, details, on
 			return <article className={expanded ? 'expanded' : ''} key={key} data-stock-row="billboard" data-symbol={item.symbol} data-name={item.name}>
 				<header className="market-billboard-card-header"><span>{item.symbol
 					? <button type="button" className="stock-peek-name" title={`查看 ${item.name} 近两年走势`} onClick={() => openStock(item.symbol, item.name)}><strong>{item.name}</strong><small>{item.symbol} · {item.trade_date}</small></button>
-					: <><strong>{item.name}</strong><small>{item.symbol} · {item.trade_date}</small></>}</span><em className={toneClass(item.change_percent)}>{formatPercent(item.change_percent)}</em></header>
+					: <><strong>{item.name}</strong><small>{item.symbol} · {item.trade_date}</small></>}</span>
+					<div className="market-billboard-card-actions">
+						<WatchButton config={config} symbol={item.symbol || ''} name={item.name} compact />
+						<em className={toneClass(item.change_percent)}>{formatPercent(item.change_percent)}</em>
+					</div>
+				</header>
 				<p>{item.reason || '未提供上榜原因'}</p>{item.summary && <blockquote>{item.summary}</blockquote>}
 				<footer><span>买入 <strong>{moneyCell(item.buy_amount)}</strong></span><span>卖出 <strong>{moneyCell(item.sell_amount)}</strong></span><span>净额 <strong className={toneClass(item.net_amount)}>{moneyCell(item.net_amount)}</strong></span><span>机构买方 <strong>{item.institution_buyers}</strong></span><span>换手 <strong>{formatPercent(item.turnover_rate)}</strong></span></footer>
 				<button type="button" className="market-billboard-toggle" aria-expanded={expanded} aria-controls={detailID} onClick={() => toggleDetail(item)}><ChevronDown size={14} />{expanded ? '收起买卖五席' : '查看买一至买五 / 卖一至卖五'}</button>

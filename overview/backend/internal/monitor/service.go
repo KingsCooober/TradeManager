@@ -282,6 +282,8 @@ func (e *Engine) fillWatchMomentum5(ctx context.Context, items []WatchItem, now 
 // AddWatchlist 加入一支标的；名称缺了就按已有快照补。
 func (e *Engine) AddWatchlist(ctx context.Context, symbol, name, note string) error {
 	defer e.invalidateRadar()
+	// 统一成规范代码再查快照：页面传的可能是裸 6 位，快照索引按带后缀的规范代码存。
+	symbol = canonicalWatchSymbol(symbol)
 	if name == "" {
 		snap := e.snapshotIndex()
 		if row, ok := snap[symbol]; ok {

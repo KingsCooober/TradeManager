@@ -684,18 +684,14 @@
 .theme-library-stock-card {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: baseline;
+	align-items: center;
 	gap: 1px 5px;
 	min-width: 0;
 	width: 100%;
-	padding: 6px 8px;
-	border: 0;
+	padding: 4px 6px 6px;
 	border-radius: 7px;
 	background: transparent;
 	color: inherit;
-	font: inherit;
-	text-align: left;
-	cursor: pointer;
 }
 
 .theme-library-stock-card:hover {
@@ -703,9 +699,34 @@
 	box-shadow: 0 3px 10px var(--theme-shadow, rgba(31, 49, 70, 0.08));
 }
 
-.theme-library-stock-card:focus-visible {
+/* 卡片本体是「看走势」按钮；关注按钮单独一颗，不能嵌在 button 里（HTML 不允许嵌套交互元素）。 */
+.theme-library-stock-open {
+	display: flex;
+	flex: 1 1 100%;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 1px 5px;
+	min-width: 0;
+	padding: 2px 2px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.theme-library-stock-open:focus-visible {
 	outline: 2px solid var(--theme-blue, #2476d2);
 	outline-offset: 1px;
+}
+
+/* 关注按钮在卡片内缩到最小号，已在关注仓时收敛成静态标记。 */
+.theme-library-stock-card .watch-button {
+	margin: 2px 0 0 2px;
+	padding: 1px 6px;
+	font-size: 10px;
 }
 
 .theme-library-stock-card strong {

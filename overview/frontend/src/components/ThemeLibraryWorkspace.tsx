@@ -22,6 +22,7 @@ import type {
 } from '../lib/backend';
 import { requestJSON } from '../lib/backend';
 import { useStockPeek } from './market/StockKLineModal';
+import { WatchButton } from './WatchButton';
 import './theme-library.css';
 
 type Props = {
@@ -329,18 +330,23 @@ export function ThemeLibraryWorkspace({ config, refreshKey }: Props) {
 													</div>
 													<div className="theme-library-group-stocks">
 													{stocks.map((stock, index) => (
-														<button
-															type="button"
+														<div
 															className={`theme-library-stock-card ${stock.is_limit_up ? 'limit-up' : ''}`}
 															key={`${stock.code}-${index}`}
-															title={`${stockTitle(stock)} · 点击查看近两年走势`}
-															aria-label={`查看 ${stock.name} ${stock.code} 近两年走势`}
-															onClick={() => openStock(stock.code, stock.name)}
 														>
-															<strong>{stock.name}</strong>
-															<em className={toneClass(liveChange(stock))}>{formatPercent(liveChange(stock))}</em>
-															<small>{stock.code}</small>
-														</button>
+															<button
+																type="button"
+																className="theme-library-stock-open"
+																title={`${stockTitle(stock)} · 点击查看近两年走势`}
+																aria-label={`查看 ${stock.name} ${stock.code} 近两年走势`}
+																onClick={() => openStock(stock.code, stock.name)}
+															>
+																<strong>{stock.name}</strong>
+																<em className={toneClass(liveChange(stock))}>{formatPercent(liveChange(stock))}</em>
+																<small>{stock.code}</small>
+															</button>
+															<WatchButton config={config} symbol={stock.code} name={stock.name} compact />
+														</div>
 													))}
 													</div>
 												</article>

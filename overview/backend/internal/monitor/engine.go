@@ -542,6 +542,20 @@ func (e *Engine) realtimeQuoteIndex(ctx context.Context, symbols []string) map[s
 	}
 
 	quotes, err := e.fetchQuotes(ctx, missing)
+	// 实时源返回的 Symbol 是规范代码（600000.SH），而关注仓里可能存的是裸 6 位
+	// 或带前缀的写法（批量粘贴、早期数据、题材库卡片传的 code）。按规范代码再查
+	// 一次，避免同一只票因为写法不同取不到现价。
+	lookup := func(symbol string) (foundation.Quote, bool) {
+		if quote, ok := quotes[symbol]; ok {
+			return quote, true
+		}
+		if normalized, normalizeErr := foundation.NormalizeSymbol(symbol); normalizeErr == nil {
+			if quote, ok := quotes[normalized.Canonical]; ok {
+				return quote, true
+			}
+		}
+		return foundation.Quote{}, false
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.watchQuotes == nil {
@@ -551,7 +565,7 @@ func (e *Engine) realtimeQuoteIndex(ctx context.Context, symbols []string) map[s
 		e.watchQuoteTimes = map[string]time.Time{}
 	}
 	for _, symbol := range missing {
-		if quote, ok := quotes[symbol]; ok {
+		if quote, ok := lookup(symbol); ok {
 			result[symbol] = quote
 			e.watchQuotes[symbol], e.watchQuoteTimes[symbol] = quote, now
 		} else if err != nil {

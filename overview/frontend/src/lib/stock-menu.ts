@@ -14,6 +14,7 @@
 // handler 注入（见 bindStockMenu），避免 lib 反向依赖组件层。
 
 import { isWatched, markWatched, unmarkWatched } from './watchlist-registry';
+import { showNotice } from './notice';
 
 export type StockMenuTarget = {
 	symbol: string;
@@ -46,7 +47,6 @@ const NUMERIC_RE = /^[\d.+\-%\s]+$/;
 let handlers: StockMenuHandlers | null = null;
 let menuEl: HTMLDivElement | null = null;
 let current: StockMenuTarget | null = null;
-let noticeTimer = 0;
 
 export function bindStockMenu(next: StockMenuHandlers) {
 	handlers = next;
@@ -118,21 +118,6 @@ function closeMenu() {
 		menuEl = null;
 	}
 	current = null;
-}
-
-function showNotice(text: string) {
-	let node = document.getElementById('stock-menu-notice');
-	if (!node) {
-		node = document.createElement('div');
-		node.id = 'stock-menu-notice';
-		node.className = 'stock-menu-notice';
-		node.setAttribute('role', 'status');
-		document.body.appendChild(node);
-	}
-	node.textContent = text;
-	node.classList.add('is-open');
-	window.clearTimeout(noticeTimer);
-	noticeTimer = window.setTimeout(() => node?.classList.remove('is-open'), 2600);
 }
 
 type MenuItem = { action: 'addWatch' | 'removeWatch' | 'openThemeLibrary'; label: string; hint: string; icon: string };

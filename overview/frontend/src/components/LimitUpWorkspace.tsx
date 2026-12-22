@@ -36,6 +36,7 @@ import { KLinePanel } from './market/KLinePanel';
 import { LadderThemeEntries, LadderThemeEntry, useLadderThemeAI } from '../lib/ladder-theme-ai';
 import { addMonitorWatch } from '../lib/monitor';
 import { isWatched, subscribeWatchlist } from '../lib/watchlist-registry';
+import { WatchButton } from './WatchButton';
 import { classifyBillboardSeat } from '../lib/billboard';
 import { latestTradingDayKLines } from '../lib/kline';
 import { ShortTermProgress } from '../lib/short-term-progress';
@@ -301,8 +302,8 @@ export function LimitUpWorkspace({ config, data, state, error, emotionData, emot
 				<ShieldAlert size={14} />
 				<span>当日及本地已留存交易日的涨停结构、连续板数和逐股炒作题材优先采用开盘啦，5 分钟内复用快照；东方财富只补充尚无开盘啦快照的历史交易日、缺失股票和行情字段。主炒题材仍会剔除本股后检验同题材梯队，并对宽泛标签降权。</span>
 			</footer>
-			{selectedStock && <KLineModal stock={selectedStock} lines={selectedKLines} state={selectedKLineState} error={selectedKLineError} periodKey={selectedKLinePeriod} onPeriodChange={setSelectedKLinePeriod} onClose={() => setSelectedStock(null)} />}
-			{selectedBillboard && <BillboardModal stock={selectedBillboard.stock} tradeDate={selectedBillboard.tradeDate} item={billboardItem} detail={billboardDetail} state={billboardState} error={billboardError} onClose={() => setSelectedBillboard(null)} />}
+			{selectedStock && <KLineModal config={config} stock={selectedStock} lines={selectedKLines} state={selectedKLineState} error={selectedKLineError} periodKey={selectedKLinePeriod} onPeriodChange={setSelectedKLinePeriod} onClose={() => setSelectedStock(null)} />}
+			{selectedBillboard && <BillboardModal config={config} stock={selectedBillboard.stock} tradeDate={selectedBillboard.tradeDate} item={billboardItem} detail={billboardDetail} state={billboardState} error={billboardError} onClose={() => setSelectedBillboard(null)} />}
 		</section>
 	);
 }
@@ -575,7 +576,7 @@ function LadderStockChip({ tradeDate, ai, stock, compact, showCurrentChange, onS
 	);
 }
 
-function BillboardModal({ stock, tradeDate, item, detail, state, error, onClose }: { stock: LimitUpLadderStock; tradeDate: string; item: MarketBillboardItem | null; detail: MarketBillboardDetail | null; state: BillboardState; error: string; onClose: () => void }) {
+function BillboardModal({ config, stock, tradeDate, item, detail, state, error, onClose }: { config: BackendConfig | null; stock: LimitUpLadderStock; tradeDate: string; item: MarketBillboardItem | null; detail: MarketBillboardDetail | null; state: BillboardState; error: string; onClose: () => void }) {
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
 		window.addEventListener('keydown', onKeyDown);
@@ -587,7 +588,10 @@ function BillboardModal({ stock, tradeDate, item, detail, state, error, onClose 
 			<section className="billboard-modal" role="dialog" aria-modal="true" aria-label={`${stock.name} 龙虎榜`}>
 				<header className="billboard-modal-header">
 					<div><span>连板梯队 · 龙虎榜</span><h2>{stock.name}<small>{stock.symbol}</small></h2><p>{titleDate} · {stock.streak}板 · {stock.primary_theme || stock.industry || '题材待归因'}</p></div>
-					<button type="button" className="kline-modal-close" onClick={onClose} aria-label="关闭龙虎榜弹窗"><X size={19} /></button>
+					<div className="modal-header-actions">
+						<WatchButton config={config} symbol={stock.symbol} name={stock.name} compact />
+						<button type="button" className="kline-modal-close" onClick={onClose} aria-label="关闭龙虎榜弹窗"><X size={19} /></button>
+					</div>
 				</header>
 				{state === 'loading' && <div className="billboard-modal-state"><RefreshCw className="spin" size={22} /><strong>正在读取龙虎榜</strong><span>查询 {titleDate} 的上榜记录与买卖席位…</span></div>}
 				{state === 'empty' && <div className="billboard-modal-state empty"><Landmark size={26} /><strong>该交易日未上榜</strong><span>{stock.name} 在 {titleDate} 暂无龙虎榜记录。</span></div>}
@@ -614,7 +618,7 @@ function BillboardSeatPanel({ title, prefix, seats }: { title: string; prefix: '
 	return <section className={`billboard-seat-panel ${prefix === '买' ? 'buy' : 'sell'}`}><header><strong>{title}</strong><span>{prefix === '买' ? '按买入额排名' : '按卖出额排名'}</span></header><div className="billboard-seat-head"><span>排名 / 席位</span><span>买入</span><span>卖出</span><span>净额</span></div>{Array.from({ length: 5 }, (_, index) => { const rank = index + 1; const seat = seatByRank.get(rank); const label = seat ? classifyBillboardSeat(seat) : null; return <article key={rank}><span className="billboard-seat-name"><i>{prefix}{rank}</i><span><strong title={seat?.name || '数据源未提供'}>{seat?.name || '数据源未提供'}</strong>{label && <small className={`billboard-seat-label ${label.kind}`} title={label.note}>{label.label}</small>}</span></span><span>{seat ? formatMoney(seat.buy_amount) : '--'}</span><span>{seat ? formatMoney(seat.sell_amount) : '--'}</span><strong className={seat ? (seat.net_amount >= 0 ? 'up' : 'down') : ''}>{seat ? formatMoney(seat.net_amount) : '--'}</strong></article>; })}</section>;
 }
 
-function KLineModal({ stock, lines, state, error, periodKey, onPeriodChange, onClose }: { stock: LimitUpLadderStock; lines: KLine[]; state: LoadState; error: string; periodKey: KLinePeriodKey; onPeriodChange: (period: KLinePeriodKey) => void; onClose: () => void }) {
+function KLineModal({ config, stock, lines, state, error, periodKey, onPeriodChange, onClose }: { config: BackendConfig | null; stock: LimitUpLadderStock; lines: KLine[]; state: LoadState; error: string; periodKey: KLinePeriodKey; onPeriodChange: (period: KLinePeriodKey) => void; onClose: () => void }) {
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
 		window.addEventListener('keydown', onKeyDown);
@@ -628,7 +632,10 @@ function KLineModal({ stock, lines, state, error, periodKey, onPeriodChange, onC
 			<section className="kline-modal" role="dialog" aria-modal="true" aria-label={`${stock.name} K线`}>
 				<header className="kline-modal-header">
 					<div><span>连板梯队 · {activePeriod.label}</span><h2>{stock.name}<small>{stock.symbol}</small></h2><p>{stock.streak}板 · {stock.primary_theme || stock.industry || '题材待归因'}</p></div>
-					<button type="button" className="kline-modal-close" onClick={onClose} aria-label="关闭 K 线弹窗"><X size={19} /></button>
+					<div className="modal-header-actions">
+						<WatchButton config={config} symbol={stock.symbol} name={stock.name} compact />
+						<button type="button" className="kline-modal-close" onClick={onClose} aria-label="关闭 K 线弹窗"><X size={19} /></button>
+					</div>
 				</header>
 				<div className="kline-period-tabs" role="tablist" aria-label="K线周期">
 					{KLINE_PERIODS.map((period) => <button key={period.key} type="button" role="tab" aria-selected={period.key === periodKey} className={period.key === periodKey ? 'active' : ''} onClick={() => onPeriodChange(period.key)}>{period.label}</button>)}
