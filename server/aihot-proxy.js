@@ -1,6 +1,7 @@
 'use strict';
 
 const https = require('https');
+const zlib = require('zlib');
 const article = require('./aihot-article');
 const translate = require('./aihot-translate');
 const tts = require('./aihot-tts');
@@ -28,6 +29,8 @@ function requestJson(url, previous) {
   return new Promise((resolve, reject) => {
     const headers = {
       Accept: 'application/json',
+      // 上游只发压缩内容，不带 Accept-Encoding 会直接 406 compression_required
+      'Accept-Encoding': 'gzip',
       'User-Agent': 'TradeManager AIHOT internal reader'
     };
     if (previous && previous.etag) headers['If-None-Match'] = previous.etag;
@@ -50,17 +53,29 @@ function requestJson(url, previous) {
         return reject(new Error(`AIHOT API returned HTTP ${status}`));
       }
 
-      let body = '';
-      response.setEncoding('utf8');
+      const chunks = [];
+      let received = 0;
       response.on('data', (chunk) => {
-        body += chunk;
-        if (body.length > 2 * 1024 * 1024) request.destroy(new Error('AIHOT response exceeded 2 MB'));
+        received += chunk.length;
+        if (received > 2 * 1024 * 1024) {
+          request.destroy(new Error('AIHOT response exceeded 2 MB'));
+          return;
+        }
+        chunks.push(chunk);
       });
       response.on('end', () => {
         try {
+          let buffer = Buffer.concat(chunks);
+          const encoding = String(response.headers['content-encoding'] || '').toLowerCase();
+          if (encoding === 'gzip') buffer = zlib.gunzipSync(buffer);
+          else if (encoding === 'deflate') buffer = zlib.inflateSync(buffer);
+          else if (encoding === 'br') buffer = zlib.brotliDecompressSync(buffer);
+          if (buffer.length > 2 * 1024 * 1024) {
+            return reject(new Error('AIHOT response exceeded 2 MB'));
+          }
           resolve({
-            data: JSON.parse(body),
-            bytes: Buffer.byteLength(body),
+            data: JSON.parse(buffer.toString('utf8')),
+            bytes: buffer.length,
             etag: response.headers.etag || '',
             lastModified: response.headers['last-modified'] || '',
             ttl: cacheTtl(response.headers)
