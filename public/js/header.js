@@ -36,7 +36,7 @@ function renderAppHeader(page) {
   //  - aihot：未加载 sync.js（aihot.js 自己管登录态）
   //  - backtest：加载了 sync.js，但 backtest-main.js 没定义这两个处理器
   var NO_SYNC_BUTTONS = (page === 'research' || page === 'tutorial' || page === 'strategies' ||
-    page === 'book' || page === 'daily' || page === 'aihot' || page === 'backtest');
+    page === 'book' || page === 'daily' || page === 'aihot' || page === 'backtest' || page === 'backtest-auto');
 
   var logoutFn = 'handleLogout';
   var loginFn = 'openLoginModal';
@@ -61,6 +61,7 @@ function renderAppHeader(page) {
         '<a href="daily-review.html" class="header-tab' + (page === 'daily' ? ' active' : '') + '" data-page="daily" title="每日盘后总结：纪律 / 大盘 / 心态 / 复盘笔记">📋 每日复盘</a>' +
         '<a href="diary2.html" class="header-tab' + (page === 'diary' ? ' active' : '') + '" data-page="diary" title="历史交易深度复盘：筛选 / 排序 / 单笔分析">📖 复盘总结</a>' +
         '<a href="backtest.html" class="header-tab' + (page === 'backtest' ? ' active' : '') + '" data-page="backtest" title="看着历史 K 线手动模拟买卖的练习工具">🎯 回测练习</a>' +
+        '<a href="backtest-auto.html" class="header-tab' + (page === 'backtest-auto' ? ' active' : '') + '" data-page="backtest-auto" title="策略回测：内置经典策略自动交易，输出完整绩效指标与统计">🤖 策略回测</a>' +
         '<a href="tutorial.html" class="header-tab' + (page === 'tutorial' ? ' active' : '') + '" data-page="tutorial" title="量化教程 3.0 在线阅读 + 策略卡片：阅读进度同步，40 个策略原理/代码/回测">📚 量化教程</a>' +
         '<a href="book.html" class="header-tab' + (page === 'book' ? ' active' : '') + '" data-page="book" title="李大霄投资战略（第三版）PDF 阅读：目录跳转、页码跳转、进度跨设备同步">📕 投资战略</a>' +
         // 研报库界面已于 2026-10-20 下线：研报抓取与全文检索并入行情总览（easy-stock）的 AI 助手，

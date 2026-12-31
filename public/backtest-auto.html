@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>策略回测 - Trade Manager</title>
+<link rel="stylesheet" href="css/main.css?v=26">
+<link rel="stylesheet" href="css/wallpaper.css?v=6">
+<script src="js/wallpaper.js?v=5"></script>
+<style>
+.bta-page { padding: 16px; max-width: 1500px; margin: 0 auto; }
+.bta-intro { background: var(--bg-card, #fff); border: 1px solid var(--border-color, #e3e6ed); border-radius: 8px; padding: 7px 14px; margin-bottom: 10px; font-size: 13px; line-height: 1.5; color: var(--text-secondary, #555); }
+.bta-intro b { color: var(--text-primary, #222); }
+.bta-intro a { color: #4361ee; text-decoration: none; margin-left: 6px; }
+.bta-panel { background: var(--bg-card, #fff); border: 1px solid var(--border-color, #e3e6ed); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+.bta-form-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; font-size: 13px; color: var(--text-secondary, #555); }
+.bta-form-row:last-child { margin-bottom: 0; }
+.bta-form-row input[type="text"], .bta-form-row input[type="number"], .bta-form-row select { padding: 4px 8px; border: 1px solid var(--border-color, #d0d4dc); border-radius: 4px; background: var(--bg-input, #f5f7fa); color: var(--text-primary, #222); font-size: 13px; }
+.bta-form-row input[type="number"] { width: 90px; }
+.bta-inline { display: inline-flex; align-items: center; gap: 4px; }
+.bta-btn { padding: 6px 14px; font-size: 13px; border-radius: 6px; cursor: pointer; border: 1px solid var(--border-color, #d0d4dc); background: var(--bg-card, #fff); color: var(--text-primary, #222); }
+.bta-btn:hover:not(:disabled) { border-color: #4361ee; color: #4361ee; }
+.bta-btn:disabled { opacity: .45; cursor: not-allowed; }
+.bta-btn-primary { background: #4361ee; border-color: #4361ee; color: #fff; }
+.bta-btn-primary:hover:not(:disabled) { color: #fff; opacity: .9; }
+.bta-muted { color: var(--text-secondary, #888); font-size: 12px; }
+.bta-card { background: var(--bg-card, #fff); border: 1px solid var(--border-color, #e3e6ed); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+.bta-card-title { font-size: 14px; font-weight: 600; color: var(--text-primary, #222); margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border-divider, #eef0f4); display: flex; justify-content: space-between; align-items: center; }
+.bta-metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.bta-metric { background: var(--bg-card, #fff); border: 1px solid var(--border-color, #e3e6ed); border-radius: 8px; padding: 10px 12px; }
+.bta-metric-label { font-size: 12px; color: var(--text-secondary, #888); margin-bottom: 4px; }
+.bta-metric-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-primary, #222); }
+.bta-pos { color: #ef476f; }
+.bta-neg { color: #2d9f7f; }
+.bta-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.bta-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.bta-table th, .bta-table td { padding: 5px 8px; border-bottom: 1px solid var(--border-divider, #eef0f4); text-align: right; font-variant-numeric: tabular-nums; }
+.bta-table th:first-child, .bta-table td:first-child { text-align: left; }
+.bta-table th { color: var(--text-secondary, #888); font-weight: 500; background: var(--bg-subtle, #f6f7fa); }
+.bta-td-label { color: var(--text-secondary, #555); }
+.bta-warn-item { font-size: 13px; color: #874d00; padding: 4px 0; }
+#btaEquityChart { width: 100%; height: auto; display: block; }
+@media (max-width: 900px) { .bta-two-col { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header class="app-header" id="appHeader"></header>
+
+<div class="bta-page">
+  <div class="bta-intro">
+    <b>策略回测</b>：内置经典策略自动交易，按 OHLC 路径近似撮合，输出完整绩效指标与统计。数据来源与「回测练习」一致（A 股日线）。<a href="backtest-kc.html">去手动练习 →</a>
+  </div>
+
+  <div class="bta-panel">
+    <div class="bta-form-row">
+      <label>标的</label>
+      <input type="text" id="btaSymbol" placeholder="如 sh600519 / sz000001" style="width:160px">
+      <button type="button" class="bta-btn" onclick="btaSearchSymbol()">搜索</button>
+      <span id="btaSymbolName" class="bta-muted"></span>
+    </div>
+    <div class="bta-form-row">
+      <label>区间</label>
+      <select id="btaYears">
+        <option value="1">1 年</option>
+        <option value="2">2 年</option>
+        <option value="3">3 年</option>
+        <option value="5">5 年</option>
+        <option value="7">7 年</option>
+        <option value="8">8 年</option>
+        <option value="10" selected>10 年</option>
+      </select>
+      <label>复权</label>
+      <select id="btaAdjust">
+        <option value="qfq" selected>前复权</option>
+        <option value="hfq">后复权</option>
+        <option value="raw">不复权</option>
+      </select>
+    </div>
+    <div class="bta-form-row">
+      <label>策略</label>
+      <select id="btaStrategy" onchange="btaRenderParams()"></select>
+      <div id="btaParams" class="bta-inline"></div>
+    </div>
+    <div class="bta-form-row">
+      <label>初始资金</label><input type="number" id="btaInitCap" value="100000">
+      <label>手续费率</label><input type="number" id="btaCommission" step="0.0001" value="0.0003">
+      <label>最低佣金</label><input type="number" id="btaMinComm" value="5">
+      <label>印花税</label><input type="number" id="btaStamp" step="0.0001" value="0.001">
+      <label>滑点(tick)</label><input type="number" id="btaSlippage" value="0">
+    </div>
+    <div class="bta-form-row">
+      <label><input type="checkbox" id="btaAllowShort"> 允许做空</label>
+      <label><input type="checkbox" id="btaT1" checked> T+1</label>
+      <label><input type="checkbox" id="btaLimit" checked> 涨跌停</label>
+      <label><input type="checkbox" id="btaOnClose"> 收盘价成交</label>
+      <label><input type="checkbox" id="btaLiqEnd" checked> 期末平仓</label>
+    </div>
+    <div class="bta-form-row">
+      <button type="button" class="bta-btn bta-btn-primary" id="btaRunBtn" onclick="btaRun()">▶ 运行回测</button>
+      <span id="btaStatus" class="bta-muted"></span>
+    </div>
+  </div>
+
+  <div id="btaResult" style="display:none">
+    <div class="bta-metrics" id="btaMetrics"></div>
+    <div class="bta-card">
+      <div class="bta-card-title">📈 权益曲线 &amp; 回撤</div>
+      <canvas id="btaEquityChart" width="1200" height="360"></canvas>
+    </div>
+    <div class="bta-card">
+      <div class="bta-card-title">📊 详细统计</div>
+      <div id="btaStats"></div>
+    </div>
+    <div class="bta-two-col">
+      <div class="bta-card"><div class="bta-card-title">📅 月度收益</div><div id="btaMonthly"></div></div>
+      <div class="bta-card"><div class="bta-card-title">📆 年度收益</div><div id="btaYearly"></div></div>
+    </div>
+    <div class="bta-card">
+      <div class="bta-card-title">📋 交易明细 <span id="btaTradeCount" class="bta-muted"></span></div>
+      <div id="btaTrades"></div>
+    </div>
+    <div class="bta-card" id="btaWarnCard" style="display:none">
+      <div class="bta-card-title">⚠️ 提示</div>
+      <div id="btaWarnings"></div>
+    </div>
+  </div>
+</div>
+
+<script src="js/utils.js?v=12"></script>
+<script src="js/header.js?v=28"></script>
+<script>renderAppHeader('backtest-auto');</script>
+<script src="js/sync.js?v=14"></script>
+<script src="js/store.js?v=2"></script>
+<script src="js/ui.js?v=5"></script>
+<script src="js/backtest-auto.js?v=1"></script>
+</body>
+</html>
